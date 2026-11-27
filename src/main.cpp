@@ -1,4 +1,5 @@
 #include <iostream>
+#include <string>
 using namespace std;
 
 int main(){
@@ -8,14 +9,17 @@ int main(){
     if (answer == "yes") {
 
         cout << "game started! type exit to end the game." << endl;
+        int roundNumber = 1;
         // Game game; // declare the game variable
         // game.initialize(); // initialize the game, shuffle deck, cards, players...
         // game.start(); // start the game
-        //
         // shuffle the deck
 
         while (answer != "exit"){
+            cout << "This is round" << roundNumber << "." << endl;
+            roundNumber++;
 
+            bool bust = false;
             // card dealing order
             // player - house - player - house (flipped)
             Card playerCard1 = game.deck.getFirstCard();
@@ -32,23 +36,39 @@ int main(){
             cout << "Hit or stand? [hit/stand]" << endl;
 
             while (getline(cin, answer) && answer == "hit") {
-                card playerCardX = game.deck.getFirstCard();
+                Card playerCardX = game.deck.getFirstCard();
                 playerScore += playerCardX.getValue();
-                cout << "Your got a " << playerCardX << endl;
+                cout << "You got a " << playerCardX << endl;
+                // bust check
+                // todo: ace 1/11 logic, you should use hands
+                if (playerScore > 21) {
+                    bust = true;
+                    cout << "You busted." << endl;
+                    break;
+                }
                 cout << "Hit or stand? [hit/stand]" << endl;
             }
 
-            while (houseScore < 17) {
-                card houseCardX = game.deck.getFirstCard();
+            while (houseScore < 17 && bust == false) {
+                Card houseCardX = game.deck.getFirstCard();
                 houseScore += houseCardX.getValue();
+                if (houseScore > 21) {
+                    bust = true;
+                    cout << "The house busted." << endl;
+                    break;
+                }
             }
 
-            cout << "The house scored: " << houseScore << " against your " << playerScore << endl;
+            if (bust == false) {
+                cout << "The house scored: " << houseScore << " against your " << playerScore << endl;
 
-            if (playerScore <= houseScore) cout << "You lost." << endl;
-            else cout << "You won!" << endl;
+                if (playerScore < houseScore) cout << "You lost." << endl;
+                else if (playerScore != houseScore) cout << "You won!" << endl;
+                else cout << "The game is a draw." << endl;
+            }
 
             // if getFirstCard at any time returns -1
+            // actually a better approach is to use the casino cut card.
             // the deck must be shuffled again (initialized)
 
             getline(cin, answer);
