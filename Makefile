@@ -2,8 +2,11 @@ CXX      := g++
 CXXFLAGS := -std=c++17 -Wall -Wextra $(shell pkg-config --cflags raylib)
 LDLIBS   := $(shell pkg-config --libs raylib)
 
-bj: src/main.cpp
-	$(CXX) $(CXXFLAGS) $< -o $@ $(LDLIBS)
+SRCS := $(wildcard src/*.cpp)
+HDRS := $(wildcard src/*.h)
+
+bj: $(SRCS) $(HDRS)
+	$(CXX) $(CXXFLAGS) $(SRCS) -o $@ $(LDLIBS)
 
 run: bj
 	./bj
