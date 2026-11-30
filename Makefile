@@ -8,7 +8,7 @@ RAYLIB_LIBS   := $(shell pkg-config --libs raylib)
 CORE := $(wildcard src/*.cpp)
 HDRS := $(wildcard src/*.h) $(wildcard app/*.h)
 
-GUI_SRCS := app/gui.cpp
+GUI_SRCS := app/gui.cpp app/ui.cpp
 CLI_SRCS := app/console.cpp
 
 all: bj bj-cli

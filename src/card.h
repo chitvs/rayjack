@@ -25,6 +25,10 @@ enum class Suit {
     Spades
 };
 
+// text helpers (see card.cpp)
+std::string rankToString(Rank r);
+std::string suitToString(Suit s);
+
 class Card {
     private:
         Rank rank;
