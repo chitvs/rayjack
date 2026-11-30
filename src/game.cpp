@@ -1,7 +1,7 @@
 #include "game.h"
 
 void Game::startRound() {
-    if (state == State::playerTurn) {
+    if (state == State::playerTurn || state == State::dealerTurn) {
         return;
     }
 
@@ -44,12 +44,23 @@ void Game::stand() {
         return;
     }
 
+    // the dealer plays one card at a time with dealerStep()
+    state = State::dealerTurn;
+}
+
+void Game::dealerStep() {
+    if (state != State::dealerTurn) {
+        return;
+    }
+
     // dealer hits till 17
-    while (dealer.value() < 17) {
+    if (dealer.value() < 17) {
         dealer.add(deck.draw());
     }
 
-    decideOutcome();
+    if (dealer.value() >= 17) {
+        decideOutcome();
+    }
 }
 
 void Game::decideOutcome() {

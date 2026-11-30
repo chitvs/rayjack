@@ -7,6 +7,7 @@
 enum class State {
     ready,
     playerTurn,
+    dealerTurn,
     finished
 };
 
@@ -38,6 +39,7 @@ class Game {
         void startRound();
         void hit();
         void stand();
+        void dealerStep();
 
         // Getters
         State getState() const {

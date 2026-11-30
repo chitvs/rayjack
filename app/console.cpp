@@ -64,6 +64,11 @@ int main() {
             }
         }
 
+        // dealer turn
+        while (game.getState() == State::dealerTurn) {
+            game.dealerStep();
+        }
+
         // round ends
         cout << "The house has:" << endl;
         printHand(game.getDealer());
@@ -79,3 +84,4 @@ int main() {
 
     return 0;
 }
+
