@@ -1,3 +1,41 @@
-# Blackjack
+# bj
 
-This is a blackjack implementation in C++. There is also a GUI, built with raylib.
+A blackjack game in C++ with an old style casino table drawn with [raylib](https://www.raylib.com/). It also has a console version.
+
+## Build
+
+With Nix:
+
+```sh
+nix develop
+make
+```
+
+Without Nix you need `g++`, `make`, `pkg-config` and raylib installed.
+
+This builds two executables:
+
+- `bj`: the raylib version
+- `bj-cli`: the console version (no raylib needed)
+
+## Play
+
+Run the game from the project folder:
+
+```sh
+make run       # window
+make run-cli   # console
+```
+
+| Key             | Action          |
+|-----------------|-----------------|
+| N, Enter, Space | deal a new round|
+| H               | hit             |
+| S               | stand           |
+| Esc             | quit            |
+
+The DEAL, HIT and STAND buttons work with the mouse too.
+
+## Credits
+
+Card font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38, licensed under the SIL Open Font License 1.1 (see `assets/OFL.txt`).
