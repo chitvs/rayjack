@@ -11,6 +11,22 @@
       pkgs = nixpkgs.legacyPackages.${system};
     in
     {
+      packages.${system}.default = pkgs.stdenv.mkDerivation {
+        pname = "bj";
+        version = "0.1.0";
+        src = ./.;
+
+        __structuredAttrs = true;
+        strictDeps = true;
+
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        buildInputs = [ pkgs.raylib ];
+
+        makeFlags = [ "PREFIX=${placeholder "out"}" ];
+
+        meta.mainProgram = "bj";
+      };
+
       devShells.${system}.default = pkgs.mkShell {
         packages = [
           pkgs.raylib

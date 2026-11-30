@@ -25,15 +25,33 @@ const float cardRound = 0.12f;
 const float dealerY = 105.0f;
 const float playerY = 420.0f;
 
+// Assets: assets/ next to the executable, or ../share/bj/ once installed
+std::string assetPath(const std::string& name) {
+    std::string dir = GetApplicationDirectory();
+    std::string local = dir + "assets/" + name;
+    if (FileExists(local.c_str())) {
+        return local;
+    }
+    return dir + "../share/bj/" + name;
+}
+
 // Fonts
 Font uiFont;
 Font cardFont;
 
 void initUi() {
+    std::string icon = assetPath("icon.png");
+    if (FileExists(icon.c_str())) {
+        Image image = LoadImage(icon.c_str());
+        SetWindowIcon(image);
+        UnloadImage(image);
+    }
+
     uiFont = GetFontDefault();
     cardFont = GetFontDefault();
-    if (FileExists("assets/card.ttf")) {
-        cardFont = LoadFontEx("assets/card.ttf", 96, nullptr, 0);
+    std::string font = assetPath("card.ttf");
+    if (FileExists(font.c_str())) {
+        cardFont = LoadFontEx(font.c_str(), 96, nullptr, 0);
     }
 }
 
@@ -120,18 +138,19 @@ void drawCardFace(const Card& card, float x, float y) {
     Color color = (suit == Suit::Hearts || suit == Suit::Diamonds) ? cardRed : cardBlack;
     std::string r = rankToString(rank);
 
-    // corners
-    drawTextCentered(cardFont, r, x + 18, y + 8, 24, color);
-    drawSuit(suit, x + 18, y + 46, 16, color);
-    drawTextCentered(cardFont, r, x + cardW - 18, y + cardH - 32, 24, color);
-    drawSuit(suit, x + cardW - 18, y + cardH - 44, 16, color);
+    // corners, small enough for "10"
+    const float cornerSize = 16.0f;
+    drawTextCentered(cardFont, r, x + 20, y + 20 - cornerSize / 2, cornerSize, color);
+    drawSuit(suit, x + 20, y + 46, 16, color);
+    drawTextCentered(cardFont, r, x + cardW - 20, y + cardH - 20 - cornerSize / 2, cornerSize, color);
+    drawSuit(suit, x + cardW - 20, y + cardH - 44, 16, color);
 
     // center
     float cx = x + cardW / 2.0f;
     float cy = y + cardH / 2.0f;
     if (rank == Rank::Jack || rank == Rank::Queen || rank == Rank::King) {
-        drawTextCentered(cardFont, r, cx, cy - 34, 48, color);
-        drawSuit(suit, cx, cy + 26, 26, color);
+        drawTextCentered(cardFont, r, cx, cy - 28, 36, color);
+        drawSuit(suit, cx, cy + 24, 26, color);
     } else if (rank == Rank::Ace) {
         drawSuit(suit, cx, cy, 56, color);
     } else {

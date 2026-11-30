@@ -27,7 +27,16 @@ run: bj
 run-cli: bj-cli
 	./bj-cli
 
+PREFIX ?= /usr/local
+
+install: bj bj-cli
+	install -Dm755 bj $(DESTDIR)$(PREFIX)/bin/bj
+	install -Dm755 bj-cli $(DESTDIR)$(PREFIX)/bin/bj-cli
+	install -Dm644 assets/card.ttf $(DESTDIR)$(PREFIX)/share/bj/card.ttf
+	install -Dm644 assets/icon.png $(DESTDIR)$(PREFIX)/share/bj/icon.png
+	install -Dm644 assets/OFL.txt $(DESTDIR)$(PREFIX)/share/bj/OFL.txt
+
 clean:
 	rm -f bj bj-cli
 
-.PHONY: all run run-cli clean
+.PHONY: all run run-cli install clean

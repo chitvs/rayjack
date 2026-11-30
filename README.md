@@ -1,6 +1,10 @@
+<p align="center"> <img src="docs/logo.svg" alt="bj logo" width="256"> </p>
+
 # bj
 
 A blackjack game in C++ with an old style casino table drawn with [raylib](https://www.raylib.com/). It also has a console version.
+
+<p align="center"> <img src="docs/screenshot-play.png" width="49%"> <img src="docs/screenshot-blackjack.png" width="49%"> </p>
 
 ## Build
 
