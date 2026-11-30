@@ -12,7 +12,7 @@
     in
     {
       packages.${system}.default = pkgs.stdenv.mkDerivation {
-        pname = "bj";
+        pname = "rayjack";
         version = "0.1.0";
         src = ./.;
 
@@ -24,7 +24,7 @@
 
         makeFlags = [ "PREFIX=${placeholder "out"}" ];
 
-        meta.mainProgram = "bj";
+        meta.mainProgram = "rayjack";
       };
 
       devShells.${system}.default = pkgs.mkShell {

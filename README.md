@@ -1,6 +1,6 @@
-<p align="center"> <img src="docs/logo.svg" alt="bj logo" width="256"> </p>
+<p align="center"> <img src="docs/logo.svg" alt="rayjack logo" width="256"> </p>
 
-# bj
+# rayjack
 
 A blackjack game in C++ with an old style casino table drawn with [raylib](https://www.raylib.com/). It also has a console version.
 
@@ -19,8 +19,8 @@ Without Nix you need `g++`, `make`, `pkg-config` and raylib installed.
 
 This builds two executables:
 
-- `bj`: the raylib version
-- `bj-cli`: the console version (no raylib needed)
+- `rayjack`: the raylib version
+- `rayjack-cli`: the console version (no raylib needed)
 
 ## Play
 
@@ -33,10 +33,10 @@ make run-cli   # console
 
 | Key             | Action          |
 |-----------------|-----------------|
-| N, Enter, Space | deal a new round|
+| D, Enter, Space | deal a new round|
 | H               | hit             |
 | S               | stand           |
-| Esc             | quit            |
+| Q               | quit            |
 
 The DEAL, HIT and STAND buttons work with the mouse too.
 

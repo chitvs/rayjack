@@ -7,6 +7,7 @@ int main() {
     SetConfigFlags(FLAG_MSAA_4X_HINT); // smoother circles and edges
     InitWindow(screenWidth, screenHeight, "Blackjack");
     SetTargetFPS(60);
+    SetExitKey(KEY_Q);
     initUi();
 
     Game game;

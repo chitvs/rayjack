@@ -25,14 +25,14 @@ const float cardRound = 0.12f;
 const float dealerY = 105.0f;
 const float playerY = 420.0f;
 
-// Assets: assets/ next to the executable, or ../share/bj/ once installed
+// Assets: assets/ next to the executable, or ../share/rayjack/ once installed
 std::string assetPath(const std::string& name) {
     std::string dir = GetApplicationDirectory();
     std::string local = dir + "assets/" + name;
     if (FileExists(local.c_str())) {
         return local;
     }
-    return dir + "../share/bj/" + name;
+    return dir + "../share/rayjack/" + name;
 }
 
 // Fonts
@@ -243,7 +243,7 @@ Action getAction(const Game& game) {
     if (IsKeyPressed(KEY_S) && isEnabled(game, Action::stand)) {
         return Action::stand;
     }
-    if ((IsKeyPressed(KEY_N) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))
+    if ((IsKeyPressed(KEY_D) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))
         && isEnabled(game, Action::deal)) {
         return Action::deal;
     }
@@ -345,6 +345,6 @@ void drawTable(const Game& game) {
     for (const Button& b : buttons) {
         drawButton(b, isEnabled(game, b.action));
     }
-    drawTextCentered(uiFont, "N  DEAL      H  HIT      S  STAND      ESC  QUIT",
+    drawTextCentered(uiFont, "D  DEAL      H  HIT      S  STAND      Q  QUIT",
                      screenWidth / 2.0f, 690, 15, Fade(cream, 0.6f));
 }
