@@ -6,6 +6,8 @@ A blackjack game in C++ with an old style casino table drawn with [raylib](https
 
 <p align="center"> <img src="docs/screenshot-play.png" width="49%"> <img src="docs/screenshot-blackjack.png" width="49%"> </p>
 
+Play it in the browser, also from a phone: https://chitvs.github.io/rayjack/
+
 ## Build
 
 With Nix:
@@ -23,6 +25,8 @@ This builds two executables:
 - `rayjack-cli`: the console version (no raylib needed)
 
 Run the tests with `make test`.
+
+`make web` builds the browser version in `build/web` (needs Emscripten).
 
 ## Play
 
