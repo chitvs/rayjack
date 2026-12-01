@@ -13,11 +13,12 @@
     {
       packages.${system}.default = pkgs.stdenv.mkDerivation {
         pname = "rayjack";
-        version = "0.1.0";
+        version = "0.2.0";
         src = ./.;
 
         __structuredAttrs = true;
         strictDeps = true;
+        doCheck = true;
 
         nativeBuildInputs = [ pkgs.pkg-config ];
         buildInputs = [ pkgs.raylib ];

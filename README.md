@@ -22,6 +22,8 @@ This builds two executables:
 - `rayjack`: the raylib version
 - `rayjack-cli`: the console version (no raylib needed)
 
+Run the tests with `make test`.
+
 ## Play
 
 Run the game from the project folder:
@@ -36,9 +38,13 @@ make run-cli   # console
 | D, Enter, Space | deal a new round|
 | H               | hit             |
 | S               | stand           |
+| X               | double          |
+| P               | split           |
+| Up, Down        | change the bet  |
+| I               | rules and keys  |
 | Q               | quit            |
 
-The DEAL, HIT and STAND buttons work with the mouse too.
+The buttons work with the mouse too.
 
 ## Credits
 
