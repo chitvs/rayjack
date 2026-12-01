@@ -221,8 +221,10 @@ void Game::split() {
     hands[0].add(deck.draw());
     hands[1].add(deck.draw());
 
-    balance -= stakes[0];
-    stakes.assign(2, stakes[0]);
+    // a copy: assign() must not read from the vector it is filling
+    int stake = stakes[0];
+    balance -= stake;
+    stakes.assign(2, stake);
     outcomes.assign(2, Outcome::none);
 
     // split aces get one card each and nothing more
