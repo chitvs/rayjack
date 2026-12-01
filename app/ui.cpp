@@ -186,10 +186,36 @@ void drawCardBack(float x, float y) {
     DrawRectangleLinesEx(Rectangle{x + 11, y + 11, cardW - 22, cardH - 22}, 1.5f, gold);
 }
 
+// Speed, chosen in the rules panel: it scales every animation and the dealer's pace
+int dealerSpeed = 1;    // 0 slow, 1 normal, 2 fast
+const char* speedNames[] = {"SLOW", "NORMAL", "FAST"};
+const float speedScale[] = {2.0f, 1.0f, 0.45f};
+
+float speed(float normalSeconds) {
+    return normalSeconds * speedScale[dealerSpeed];
+}
+
+// between the dealer's cards
+float getDealerDelay() {
+    return speed(0.7f);
+}
+
+// for a card to reach its place
+float slideTime() {
+    return speed(0.25f);
+}
+
+// between cards dealt together
+float dealGap() {
+    return speed(0.15f);
+}
+
+// to turn the hidden card
+float flipTime() {
+    return speed(0.3f);
+}
+
 // Animations: every card slides in from the shoe, the hidden card turns over
-const float slideTime = 0.25f;  // seconds for a card to reach its place
-const float dealGap = 0.15f;    // pause between cards dealt together
-const float flipTime = 0.3f;    // seconds to turn the hidden card
 const Vector2 shoePos = {892, 22};
 
 int seenRound = -1;
@@ -204,7 +230,7 @@ bool resultShown = false;
 
 // when the next card leaves the shoe
 double nextDeal() {
-    double t = std::max(GetTime(), lastDeal + dealGap);
+    double t = std::max(GetTime(), lastDeal + dealGap());
     lastDeal = t;
     soundTimes.push_back(t);
     return t;
@@ -234,7 +260,7 @@ void trackCards(const Game& game) {
         if (!handTimes[0].empty()) {
             handTimes[0].resize(1);
         }
-        handTimes.push_back({t - slideTime});
+        handTimes.push_back({t - slideTime()});
     }
     handTimes.resize(hands.size());
 
@@ -257,7 +283,7 @@ void trackCards(const Game& game) {
     // the hidden card turns when the player's turn is over, once it is on the table
     bool hidden = (game.getState() == State::playerTurn || game.getState() == State::insurance);
     if (dealerTimes.size() > 1 && !hidden && holeFlip < 0) {
-        holeFlip = std::max(t, dealerTimes[1] + slideTime);
+        holeFlip = std::max(t, dealerTimes[1] + slideTime());
     }
 
     // sounds
@@ -285,7 +311,7 @@ int visibleValue(const Hand& hand, const std::vector<double>& times) {
     double t = GetTime();
     const std::vector<Card>& cards = hand.getCards();
     for (std::size_t i = 0; i < cards.size() && i < times.size(); i++) {
-        if (times[i] + slideTime <= t) {
+        if (times[i] + slideTime() <= t) {
             visible.add(cards[i]);
         }
     }
@@ -296,18 +322,18 @@ int visibleValue(const Hand& hand, const std::vector<double>& times) {
 bool animating() {
     double t = GetTime();
     for (double start : dealerTimes) {
-        if (t < start + slideTime) {
+        if (t < start + slideTime()) {
             return true;
         }
     }
     for (const std::vector<double>& times : handTimes) {
         for (double start : times) {
-            if (t < start + slideTime) {
+            if (t < start + slideTime()) {
                 return true;
             }
         }
     }
-    return holeFlip >= 0 && t < holeFlip + flipTime;
+    return holeFlip >= 0 && t < holeFlip + flipTime();
 }
 
 // where a card is now; false if it has not left the shoe yet
@@ -316,7 +342,7 @@ bool cardPosition(double start, Vector2 target, Vector2& pos) {
     if (age < 0) {
         return false;
     }
-    float p = static_cast<float>(std::min(1.0, age / slideTime));
+    float p = static_cast<float>(std::min(1.0, age / slideTime()));
     float e = 1 - (1 - p) * (1 - p) * (1 - p);  // fast start, soft landing
     pos = Vector2{shoePos.x + (target.x - shoePos.x) * e, shoePos.y + (target.y - shoePos.y) * e};
     return true;
@@ -342,8 +368,8 @@ void drawHoleCard(const Card& card, float x, float y) {
     double t = GetTime();
     if (holeFlip < 0 || t < holeFlip) {
         drawCardBack(x, y);
-    } else if (t < holeFlip + flipTime) {
-        float f = static_cast<float>((t - holeFlip) / flipTime);
+    } else if (t < holeFlip + flipTime()) {
+        float f = static_cast<float>((t - holeFlip) / flipTime());
         if (f < 0.5f) {
             drawCardSqueezed(card, false, x, y, 1 - 2 * f);
         } else {
@@ -520,14 +546,7 @@ bool helpOpen = false;
 bool betting = true;    // the table is cleared to place the next bet
 
 // Settings in the rules panel
-int dealerSpeed = 1;    // 0 slow, 1 normal, 2 fast
-const char* speedNames[] = {"SLOW", "NORMAL", "FAST"};
-const float speedDelays[] = {1.5f, 0.7f, 0.3f};
 bool confirmReset = false;
-
-float getDealerDelay() {
-    return speedDelays[dealerSpeed];
-}
 
 Rectangle speedRect(int i) {
     return Rectangle{262.0f + i * 88, 602, 80, 30};
@@ -839,7 +858,7 @@ void drawCards(const Game& game) {
     const std::vector<Outcome>& outcomes = game.getOutcomes();
 
     // dealer
-    bool shown = holeFlip >= 0 && GetTime() >= holeFlip + flipTime;
+    bool shown = holeFlip >= 0 && GetTime() >= holeFlip + flipTime();
     if (!dealer.getCards().empty()) {
         std::string label = shown ? "DEALER   " + std::to_string(dealer.value()) : "DEALER";
         drawTextCentered(uiFont, label, screenWidth / 2.0f, dealerY - 34, 22, cream);
