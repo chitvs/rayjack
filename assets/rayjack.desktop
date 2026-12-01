@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=rayjack
+Comment=Blackjack on an old style casino table
+Exec=rayjack
+Icon=rayjack
+Terminal=false
+Categories=Game;CardGame;

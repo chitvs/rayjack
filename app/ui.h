@@ -11,7 +11,11 @@ enum class Action {
     none,
     deal,
     hit,
-    stand
+    stand,
+    doubleDown,
+    split,
+    betDown,
+    betUp
 };
 
 // Call after InitWindow / before CloseWindow

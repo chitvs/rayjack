@@ -1,9 +1,14 @@
 #include "ui.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
 #include "raylib.h"
+#include "rlgl.h"
+
+#include "faces.h"
+#include "sound.h"
 
 // Look
 const Color feltDark   = {8, 52, 30, 255};
@@ -47,6 +52,8 @@ void initUi() {
         UnloadImage(image);
     }
 
+    initSound();
+
     uiFont = GetFontDefault();
     cardFont = GetFontDefault();
     std::string font = assetPath("card.ttf");
@@ -56,6 +63,7 @@ void initUi() {
 }
 
 void closeUi() {
+    closeSound();
     if (cardFont.texture.id != uiFont.texture.id) {
         UnloadFont(cardFont);
     }
@@ -64,6 +72,11 @@ void closeUi() {
 // Text helpers
 Vector2 measureText(Font font, const std::string& text, float size) {
     return MeasureTextEx(font, text.c_str(), size, size / 10.0f);
+}
+
+// x is the left of the text, y is the top
+void drawText(Font font, const std::string& text, float x, float y, float size, Color color) {
+    DrawTextEx(font, text.c_str(), Vector2{x, y}, size, size / 10.0f, color);
 }
 
 // x is the center of the text, y is the top
@@ -135,7 +148,8 @@ void drawCardFace(const Card& card, float x, float y) {
 
     Suit suit = card.getSuit();
     Rank rank = card.getRank();
-    Color color = (suit == Suit::Hearts || suit == Suit::Diamonds) ? cardRed : cardBlack;
+    bool red = (suit == Suit::Hearts || suit == Suit::Diamonds);
+    Color color = red ? cardRed : cardBlack;
     std::string r = rankToString(rank);
 
     // corners, small enough for "10"
@@ -149,8 +163,7 @@ void drawCardFace(const Card& card, float x, float y) {
     float cx = x + cardW / 2.0f;
     float cy = y + cardH / 2.0f;
     if (rank == Rank::Jack || rank == Rank::Queen || rank == Rank::King) {
-        drawTextCentered(cardFont, r, cx, cy - 28, 36, color);
-        drawSuit(suit, cx, cy + 24, 26, color);
+        drawFace(rank, red, cx, cy, 3);
     } else if (rank == Rank::Ace) {
         drawSuit(suit, cx, cy, 56, color);
     } else {
@@ -173,8 +186,176 @@ void drawCardBack(float x, float y) {
     DrawRectangleLinesEx(Rectangle{x + 11, y + 11, cardW - 22, cardH - 22}, 1.5f, gold);
 }
 
-// draws a hand centered on the screen
-void drawHand(const Hand& hand, float y, bool hideSecond) {
+// Animations: every card slides in from the shoe, the hidden card turns over
+const float slideTime = 0.25f;  // seconds for a card to reach its place
+const float dealGap = 0.15f;    // pause between cards dealt together
+const float flipTime = 0.3f;    // seconds to turn the hidden card
+const Vector2 shoePos = {892, 22};
+
+int seenRound = -1;
+std::size_t seenHands = 1;
+std::vector<double> dealerTimes;             // when each dealer card left the shoe
+std::vector<std::vector<double>> handTimes;  // the same, for each player hand
+std::vector<double> soundTimes;              // card sounds still to play
+double lastDeal = 0;
+double holeFlip = -1;                        // when the hidden card turns, -1 if not yet
+bool flipHeard = false;
+bool resultShown = false;
+
+// when the next card leaves the shoe
+double nextDeal() {
+    double t = std::max(GetTime(), lastDeal + dealGap);
+    lastDeal = t;
+    soundTimes.push_back(t);
+    return t;
+}
+
+// notices the new cards and gives each one its start time
+void trackCards(const Game& game) {
+    double t = GetTime();
+    const std::vector<Hand>& hands = game.getHands();
+    std::size_t dealerCards = game.getDealer().getCards().size();
+
+    // a new round: forget the old cards
+    if (game.getRound() != seenRound) {
+        seenRound = game.getRound();
+        dealerTimes.clear();
+        handTimes.clear();
+        seenHands = 1;
+        holeFlip = -1;
+        flipHeard = false;
+        resultShown = false;
+    }
+
+    // a split: the second card moves to the new hand, already on the table
+    if (hands.size() != seenHands) {
+        seenHands = hands.size();
+        handTimes.resize(1);
+        if (!handTimes[0].empty()) {
+            handTimes[0].resize(1);
+        }
+        handTimes.push_back({t - slideTime});
+    }
+    handTimes.resize(hands.size());
+
+    // new cards in dealing order: player, dealer, player, dealer...
+    std::size_t most = dealerCards;
+    for (const Hand& h : hands) {
+        most = std::max(most, h.getCards().size());
+    }
+    for (std::size_t k = 0; k < most; k++) {
+        for (std::size_t i = 0; i < hands.size(); i++) {
+            if (k < hands[i].getCards().size() && k >= handTimes[i].size()) {
+                handTimes[i].push_back(nextDeal());
+            }
+        }
+        if (k < dealerCards && k >= dealerTimes.size()) {
+            dealerTimes.push_back(nextDeal());
+        }
+    }
+
+    // the hidden card turns when the player's turn is over, once it is on the table
+    if (dealerTimes.size() > 1 && game.getState() != State::playerTurn && holeFlip < 0) {
+        holeFlip = std::max(t, dealerTimes[1] + slideTime);
+    }
+
+    // sounds
+    bool cardHeard = false;
+    for (std::size_t i = 0; i < soundTimes.size();) {
+        if (soundTimes[i] <= t) {
+            cardHeard = true;
+            soundTimes.erase(soundTimes.begin() + i);
+        } else {
+            i++;
+        }
+    }
+    if (holeFlip >= 0 && t >= holeFlip && !flipHeard) {
+        cardHeard = true;
+        flipHeard = true;
+    }
+    if (cardHeard) {
+        playCard();
+    }
+}
+
+// the value of the cards that already left the shoe
+int visibleValue(const Hand& hand, const std::vector<double>& times) {
+    Hand visible;
+    double t = GetTime();
+    const std::vector<Card>& cards = hand.getCards();
+    for (std::size_t i = 0; i < cards.size() && i < times.size(); i++) {
+        if (times[i] + slideTime <= t) {
+            visible.add(cards[i]);
+        }
+    }
+    return visible.value();
+}
+
+// true while some card is still moving
+bool animating() {
+    double t = GetTime();
+    for (double start : dealerTimes) {
+        if (t < start + slideTime) {
+            return true;
+        }
+    }
+    for (const std::vector<double>& times : handTimes) {
+        for (double start : times) {
+            if (t < start + slideTime) {
+                return true;
+            }
+        }
+    }
+    return holeFlip >= 0 && t < holeFlip + flipTime;
+}
+
+// where a card is now; false if it has not left the shoe yet
+bool cardPosition(double start, Vector2 target, Vector2& pos) {
+    double age = GetTime() - start;
+    if (age < 0) {
+        return false;
+    }
+    float p = static_cast<float>(std::min(1.0, age / slideTime));
+    float e = 1 - (1 - p) * (1 - p) * (1 - p);  // fast start, soft landing
+    pos = Vector2{shoePos.x + (target.x - shoePos.x) * e, shoePos.y + (target.y - shoePos.y) * e};
+    return true;
+}
+
+// a card squeezed horizontally around its center, for the flip
+void drawCardSqueezed(const Card& card, bool faceUp, float x, float y, float scaleX) {
+    float cx = x + cardW / 2;
+    rlPushMatrix();
+    rlTranslatef(cx, 0, 0);
+    rlScalef(scaleX, 1, 1);
+    rlTranslatef(-cx, 0, 0);
+    if (faceUp) {
+        drawCardFace(card, x, y);
+    } else {
+        drawCardBack(x, y);
+    }
+    rlPopMatrix();
+}
+
+// the dealer's second card: face down, turning, or face up
+void drawHoleCard(const Card& card, float x, float y) {
+    double t = GetTime();
+    if (holeFlip < 0 || t < holeFlip) {
+        drawCardBack(x, y);
+    } else if (t < holeFlip + flipTime) {
+        float f = static_cast<float>((t - holeFlip) / flipTime);
+        if (f < 0.5f) {
+            drawCardSqueezed(card, false, x, y, 1 - 2 * f);
+        } else {
+            drawCardSqueezed(card, true, x, y, 2 * f - 1);
+        }
+    } else {
+        drawCardFace(card, x, y);
+    }
+}
+
+// draws a hand centered on centerX, every card where its animation is
+void drawHand(const Hand& hand, const std::vector<double>& times, float centerX, float y,
+              float maxWidth, bool dealer) {
     const std::vector<Card>& cards = hand.getCards();
     int n = static_cast<int>(cards.size());
     if (n == 0) {
@@ -182,23 +363,38 @@ void drawHand(const Hand& hand, float y, bool hideSecond) {
     }
 
     // cards overlap when there are too many
-    const float maxWidth = 760.0f;
     float step = cardW + 16.0f;
     if (n > 1 && cardW + step * (n - 1) > maxWidth) {
         step = (maxWidth - cardW) / (n - 1);
     }
 
     float total = cardW + step * (n - 1);
-    float x0 = screenWidth / 2.0f - total / 2.0f;
+    float x0 = centerX - total / 2.0f;
 
-    for (int i = 0; i < n; i++) {
-        float x = x0 + step * i;
-        if (hideSecond && i == 1) {
-            drawCardBack(x, y);
+    for (int i = 0; i < n && i < static_cast<int>(times.size()); i++) {
+        Vector2 pos;
+        if (!cardPosition(times[i], Vector2{x0 + step * i, y}, pos)) {
+            continue;
+        }
+        if (dealer && i == 1) {
+            drawHoleCard(cards[i], pos.x, pos.y);
         } else {
-            drawCardFace(cards[i], x, y);
+            drawCardFace(cards[i], pos.x, pos.y);
         }
     }
+}
+
+// a casino chip with the amount written in the middle
+void drawChip(float x, float y, int amount) {
+    Vector2 c = {x, y};
+    DrawCircleV(Vector2{x + 2, y + 3}, 28, Fade(BLACK, 0.35f));
+    DrawCircleV(c, 28, cardRed);
+    for (int k = 0; k < 8; k++) {
+        float a = k * 45.0f;
+        DrawRing(c, 20, 28, a, a + 20, 4, cream);
+    }
+    DrawCircleV(c, 18, cream);
+    drawTextCentered(uiFont, std::to_string(amount), x, y - 6, 12, cardBlack);
 }
 
 // Buttons
@@ -208,18 +404,32 @@ struct Button {
     Action action;
 };
 
+// the bottom bar: money on the left, actions in the middle, info on the right
 const Button buttons[] = {
-    {Rectangle{screenWidth / 2.0f - 230, 625, 140, 50}, "DEAL",  Action::deal},
-    {Rectangle{screenWidth / 2.0f - 70,  625, 140, 50}, "HIT",   Action::hit},
-    {Rectangle{screenWidth / 2.0f + 90,  625, 140, 50}, "STAND", Action::stand},
+    {Rectangle{256, 632, 96, 40}, "DEAL",   Action::deal},
+    {Rectangle{360, 632, 96, 40}, "HIT",    Action::hit},
+    {Rectangle{464, 632, 96, 40}, "STAND",  Action::stand},
+    {Rectangle{568, 632, 96, 40}, "DOUBLE", Action::doubleDown},
+    {Rectangle{672, 632, 96, 40}, "SPLIT",  Action::split},
+    {Rectangle{186, 656, 28, 28}, "-",      Action::betDown},
+    {Rectangle{220, 656, 28, 28}, "+",      Action::betUp},
 };
 
+const Vector2 infoCenter = {980, 652};
+const float infoRadius = 20;
+
 bool isEnabled(const Game& game, Action action) {
-    State state = game.getState();
-    if (action == Action::deal) {
-        return state == State::ready || state == State::finished;
+    switch (action) {
+        case Action::deal:
+        case Action::betDown:
+        case Action::betUp:      return game.canDeal();
+        case Action::hit:
+        case Action::stand:      return game.getState() == State::playerTurn;
+        case Action::doubleDown: return game.canDouble();
+        case Action::split:      return game.canSplit();
+        case Action::none:       return false;
     }
-    return state == State::playerTurn;
+    return false;
 }
 
 void drawButton(const Button& b, bool enabled) {
@@ -230,35 +440,73 @@ void drawButton(const Button& b, bool enabled) {
     DrawRectangleRounded(Rectangle{b.rect.x + 3, b.rect.y + 4, b.rect.width, b.rect.height},
                          0.3f, 8, Fade(BLACK, enabled ? 0.35f : 0.1f));
     DrawRectangleRounded(b.rect, 0.3f, 8, fill);
+    float size = b.rect.height / 2;
     drawTextCentered(uiFont, b.label, b.rect.x + b.rect.width / 2.0f,
-                     b.rect.y + (b.rect.height - 24) / 2.0f, 24, text);
+                     b.rect.y + (b.rect.height - size) / 2.0f, size, text);
+}
+
+// the round "i" button
+void drawInfoButton() {
+    bool hover = CheckCollisionPointCircle(GetMousePosition(), infoCenter, infoRadius);
+    DrawCircleV(Vector2{infoCenter.x + 2, infoCenter.y + 3}, infoRadius, Fade(BLACK, 0.35f));
+    DrawCircleV(infoCenter, infoRadius, hover ? goldLight : gold);
+    drawTextCentered(uiFont, "i", infoCenter.x, infoCenter.y - 10, 20, buttonText);
 }
 
 // Input
+bool helpOpen = false;
+
+bool pressed(int key) {
+    return IsKeyPressed(key) || IsKeyPressedRepeat(key);
+}
+
 Action getAction(const Game& game) {
+    // rules panel: while it is open the game waits
+    bool infoClicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+                    && CheckCollisionPointCircle(GetMousePosition(), infoCenter, infoRadius);
+    if (IsKeyPressed(KEY_I) || infoClicked) {
+        helpOpen = !helpOpen;
+    }
+    if (helpOpen) {
+        return Action::none;
+    }
+
     // keyboard
-    if (IsKeyPressed(KEY_H) && isEnabled(game, Action::hit)) {
-        return Action::hit;
-    }
-    if (IsKeyPressed(KEY_S) && isEnabled(game, Action::stand)) {
-        return Action::stand;
-    }
-    if ((IsKeyPressed(KEY_D) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))
-        && isEnabled(game, Action::deal)) {
-        return Action::deal;
+    Action wanted = Action::none;
+    if (IsKeyPressed(KEY_D) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
+        wanted = Action::deal;
+    } else if (IsKeyPressed(KEY_H)) {
+        wanted = Action::hit;
+    } else if (IsKeyPressed(KEY_S)) {
+        wanted = Action::stand;
+    } else if (IsKeyPressed(KEY_X)) {
+        wanted = Action::doubleDown;
+    } else if (IsKeyPressed(KEY_P)) {
+        wanted = Action::split;
+    } else if (pressed(KEY_DOWN)) {
+        wanted = Action::betDown;
+    } else if (pressed(KEY_UP)) {
+        wanted = Action::betUp;
     }
 
     // mouse
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         Vector2 mouse = GetMousePosition();
         for (const Button& b : buttons) {
-            if (isEnabled(game, b.action) && CheckCollisionPointRec(mouse, b.rect)) {
-                return b.action;
+            if (CheckCollisionPointRec(mouse, b.rect)) {
+                wanted = b.action;
             }
         }
     }
 
-    return Action::none;
+    if (!isEnabled(game, wanted)) {
+        return Action::none;
+    }
+    if (wanted == Action::betDown || wanted == Action::betUp
+        || wanted == Action::doubleDown || wanted == Action::split) {
+        playChip();
+    }
+    return wanted;
 }
 
 // Table
@@ -269,6 +517,20 @@ std::string outcomeMessage(Outcome outcome) {
         case Outcome::dealerWin:       return "DEALER WINS";
         case Outcome::playerBust:      return "BUST - YOU LOSE";
         case Outcome::dealerBust:      return "DEALER BUSTS - YOU WIN";
+        case Outcome::push:            return "PUSH";
+        case Outcome::none:            return "";
+    }
+    return "";
+}
+
+// short version, under each hand after a split
+std::string outcomeTag(Outcome outcome) {
+    switch (outcome) {
+        case Outcome::playerBlackjack:
+        case Outcome::playerWin:
+        case Outcome::dealerBust:      return "WIN";
+        case Outcome::dealerWin:       return "LOSE";
+        case Outcome::playerBust:      return "BUST";
         case Outcome::push:            return "PUSH";
         case Outcome::none:            return "";
     }
@@ -298,53 +560,170 @@ void drawShoe() {
     }
 }
 
-void drawBanner(const std::string& text) {
+// balance and bet in the bottom left corner
+void drawMoney(const Game& game) {
+    drawText(uiFont, "BALANCE", 24, 628, 16, cream);
+    drawText(uiFont, std::to_string(game.getBalance()), 110, 624, 24, goldLight);
+    drawText(uiFont, "BET", 24, 664, 16, cream);
+    drawText(uiFont, std::to_string(game.getBet()), 110, 660, 24, goldLight);
+}
+
+void drawBanner(const std::string& text, const std::string& subtext) {
     float size = 36.0f;
     Vector2 m = measureText(uiFont, text, size);
     float w = m.x + 60;
-    float h = m.y + 28;
+    float h = m.y + 28 + (subtext.empty() ? 0 : 30);
     Rectangle r = {screenWidth / 2.0f - w / 2.0f, 300, w, h};
 
     DrawRectangleRounded(Rectangle{r.x - 2, r.y - 2, r.width + 4, r.height + 4}, 0.3f, 8, gold);
     DrawRectangleRounded(r, 0.3f, 8, Color{12, 30, 20, 240});
     drawTextCentered(uiFont, text, screenWidth / 2.0f, r.y + 14, size, goldLight);
+    if (!subtext.empty()) {
+        drawTextCentered(uiFont, subtext, screenWidth / 2.0f, r.y + 58, 18, gold);
+    }
+}
+
+// signed amount, like +15 or -10
+std::string signedAmount(int amount) {
+    return (amount > 0 ? "+" : "") + std::to_string(amount);
+}
+
+void drawHelp() {
+    const char* rules[] = {
+        "GET CLOSER TO 21 THAN THE DEALER WITHOUT GOING OVER",
+        "",
+        "2 TO 10 ARE WORTH THEIR NUMBER, J Q K ARE WORTH 10",
+        "AN ACE IS WORTH 1 OR 11",
+        "",
+        "HIT TAKES ANOTHER CARD, STAND KEEPS YOUR HAND",
+        "OVER 21 YOU BUST AND LOSE",
+        "DOUBLE: TWICE THE BET AND EXACTLY ONE MORE CARD",
+        "SPLIT: A PAIR BECOMES TWO HANDS, ONE BET EACH",
+        "",
+        "THE DEALER DRAWS UNTIL 17 OR MORE",
+        "THE SAME TOTAL IS A PUSH: YOU GET YOUR BET BACK",
+        "A WIN PAYS 1 TO 1, A BLACKJACK PAYS 3 TO 2",
+    };
+    const char* keys[] = {
+        "D DEAL    H HIT    S STAND    X DOUBLE    P SPLIT",
+        "UP DOWN BET    I INFO    Q QUIT",
+    };
+
+    DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.6f));
+
+    Rectangle r = {screenWidth / 2.0f - 380, 40, 760, 640};
+    DrawRectangleRounded(Rectangle{r.x - 2, r.y - 2, r.width + 4, r.height + 4}, 0.06f, 8, gold);
+    DrawRectangleRounded(r, 0.06f, 8, Color{12, 30, 20, 250});
+
+    drawTextCentered(uiFont, "HOW TO PLAY", screenWidth / 2.0f, r.y + 28, 32, goldLight);
+    float y = r.y + 85;
+    for (const char* line : rules) {
+        drawTextCentered(uiFont, line, screenWidth / 2.0f, y, 18, cream);
+        y += 27;
+    }
+
+    y += 20;
+    drawTextCentered(uiFont, "KEYS", screenWidth / 2.0f, y, 24, goldLight);
+    y += 40;
+    for (const char* line : keys) {
+        drawTextCentered(uiFont, line, screenWidth / 2.0f, y, 18, cream);
+        y += 27;
+    }
+
+    drawTextCentered(uiFont, "PRESS I TO CLOSE", screenWidth / 2.0f, r.y + r.height - 40, 18, gold);
 }
 
 void drawTable(const Game& game) {
     State state = game.getState();
-    const Hand& player = game.getPlayer();
     const Hand& dealer = game.getDealer();
+    const std::vector<Hand>& hands = game.getHands();
+    const std::vector<int>& stakes = game.getStakes();
+    const std::vector<Outcome>& outcomes = game.getOutcomes();
 
-    bool banner = (state == State::ready || state == State::finished);
+    trackCards(game);
+    bool busy = animating();
+
+    bool banner = (state == State::ready || (state == State::finished && !busy));
     drawFelt(!banner);
     drawShoe();
+    drawMoney(game);
 
     // dealer
-    bool hide = (state == State::playerTurn);
+    bool shown = holeFlip >= 0 && GetTime() >= holeFlip + flipTime;
     if (!dealer.getCards().empty()) {
-        std::string label = hide ? "DEALER" : "DEALER   " + std::to_string(dealer.value());
+        std::string label = shown ? "DEALER   " + std::to_string(dealer.value()) : "DEALER";
         drawTextCentered(uiFont, label, screenWidth / 2.0f, dealerY - 34, 22, cream);
     }
-    drawHand(dealer, dealerY, hide);
+    drawHand(dealer, dealerTimes, screenWidth / 2.0f, dealerY, 760, true);
 
-    // player
-    drawHand(player, playerY, false);
-    if (!player.getCards().empty()) {
-        std::string label = "YOU   " + std::to_string(player.value());
-        drawTextCentered(uiFont, label, screenWidth / 2.0f, playerY + cardH + 14, 22, cream);
+    // player: one hand in the middle, or two side by side after a split
+    bool split = (hands.size() > 1);
+    float slot = screenWidth / static_cast<float>(hands.size());
+    for (std::size_t i = 0; i < hands.size(); i++) {
+        const Hand& hand = hands[i];
+        if (hand.getCards().empty()) {
+            continue;
+        }
+        float centerX = slot * (i + 0.5f);
+        float maxWidth = split ? 340 : 760;
+        drawHand(hand, handTimes[i], centerX, playerY, maxWidth, false);
+
+        // the chip with the bet, on the left of the hand
+        float handWidth = cardW + (cardW + 16) * (hand.getCards().size() - 1);
+        if (handWidth > maxWidth) {
+            handWidth = maxWidth;
+        }
+        drawChip(centerX - handWidth / 2 - 50, playerY + cardH / 2, stakes[i]);
+
+        std::string label = split ? "HAND " + std::to_string(i + 1) : "YOU";
+        label += "   " + std::to_string(visibleValue(hand, handTimes[i]));
+        if (split && state == State::finished) {
+            label += "   " + outcomeTag(outcomes[i]);
+        }
+        bool playing = (state == State::playerTurn && i == game.getCurrent());
+        drawTextCentered(uiFont, label, centerX, playerY + cardH + 14, 22, playing && split ? goldLight : cream);
+    }
+
+    // the bet waiting for the next round
+    if (state == State::ready) {
+        drawChip(screenWidth / 2.0f, playerY + cardH / 2, game.getBet());
     }
 
     // messages
     if (state == State::ready) {
-        drawBanner("PRESS DEAL TO START");
-    } else if (state == State::finished) {
-        drawBanner(outcomeMessage(game.getOutcome()));
+        drawBanner("PRESS DEAL TO START", "PRESS I FOR RULES AND KEYS");
+    } else if (state == State::finished && !busy) {
+        int net = game.getLastNet();
+        if (!resultShown) {
+            resultShown = true;
+            if (net > 0) {
+                playWin();
+            } else if (net < 0) {
+                playLose();
+            } else {
+                playChip();
+            }
+        }
+        std::string text;
+        if (split) {
+            text = net > 0 ? "YOU WIN" : (net < 0 ? "YOU LOSE" : "EVEN");
+        } else {
+            text = outcomeMessage(outcomes[0]);
+        }
+        if (net != 0) {
+            text += "   " + signedAmount(net);
+        }
+        std::string subtext = game.getBalance() < minBet ? "OUT OF CHIPS: DEAL FOR A NEW BANKROLL" : "";
+        drawBanner(text, subtext);
     }
 
-    // buttons and keys
+    // buttons
     for (const Button& b : buttons) {
         drawButton(b, isEnabled(game, b.action));
     }
-    drawTextCentered(uiFont, "D  DEAL      H  HIT      S  STAND      Q  QUIT",
-                     screenWidth / 2.0f, 690, 15, Fade(cream, 0.6f));
+    drawInfoButton();
+
+    if (helpOpen) {
+        drawHelp();
+    }
 }
