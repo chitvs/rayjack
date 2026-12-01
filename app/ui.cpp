@@ -384,17 +384,52 @@ void drawHand(const Hand& hand, const std::vector<double>& times, float centerX,
     }
 }
 
-// a casino chip with the amount written in the middle
-void drawChip(float x, float y, int amount) {
+// Chips: the classic casino colors, one for each value
+struct ChipType {
+    int value;
+    Color color;
+    Color stripes;
+};
+
+const ChipType chipTypes[] = {
+    {1000, {230, 190, 40, 255},  {110, 60, 20, 255}},   // yellow
+    {500,  {120, 50, 140, 255},  {250, 245, 230, 255}}, // purple
+    {100,  {30, 30, 35, 255},    {250, 245, 230, 255}}, // black
+    {25,   {30, 120, 60, 255},   {250, 245, 230, 255}}, // green
+    {5,    {178, 28, 38, 255},   {250, 245, 230, 255}}, // red
+    {1,    {235, 235, 235, 255}, {40, 70, 150, 255}},   // white
+};
+
+// one chip seen from above, with its value in the middle
+void drawChip(float x, float y, const ChipType& type) {
     Vector2 c = {x, y};
-    DrawCircleV(Vector2{x + 2, y + 3}, 28, Fade(BLACK, 0.35f));
-    DrawCircleV(c, 28, cardRed);
+    DrawCircleV(Vector2{x, y + 1.5f}, 24.5f, Fade(BLACK, 0.5f));
+    DrawCircleV(c, 24, type.color);
     for (int k = 0; k < 8; k++) {
         float a = k * 45.0f;
-        DrawRing(c, 20, 28, a, a + 20, 4, cream);
+        DrawRing(c, 17, 24, a, a + 20, 4, type.stripes);
     }
-    DrawCircleV(c, 18, cream);
-    drawTextCentered(uiFont, std::to_string(amount), x, y - 6, 12, cardBlack);
+    DrawCircleV(c, 15, cream);
+    drawTextCentered(uiFont, std::to_string(type.value), x, y - 5, 10, cardBlack);
+}
+
+// the fewest chips that make the amount, stacked, with the amount under them
+void drawChipStack(float x, float y, int amount) {
+    std::vector<const ChipType*> stack;
+    int left = amount;
+    for (const ChipType& type : chipTypes) {
+        while (left >= type.value && stack.size() < 12) {
+            stack.push_back(&type);
+            left -= type.value;
+        }
+    }
+
+    // the biggest chip on top, where its value can be read
+    DrawCircleV(Vector2{x + 2, y + 3}, 24, Fade(BLACK, 0.35f));
+    for (std::size_t k = 0; k < stack.size(); k++) {
+        drawChip(x, y - k * 5.0f, *stack[stack.size() - 1 - k]);
+    }
+    drawTextCentered(uiFont, std::to_string(amount), x, y + 32, 16, cream);
 }
 
 // Buttons
@@ -411,8 +446,8 @@ const Button buttons[] = {
     {Rectangle{464, 632, 96, 40}, "STAND",  Action::stand},
     {Rectangle{568, 632, 96, 40}, "DOUBLE", Action::doubleDown},
     {Rectangle{672, 632, 96, 40}, "SPLIT",  Action::split},
-    {Rectangle{186, 656, 28, 28}, "-",      Action::betDown},
-    {Rectangle{220, 656, 28, 28}, "+",      Action::betUp},
+    {Rectangle{100, 656, 28, 28}, "-",      Action::betDown},
+    {Rectangle{190, 656, 28, 28}, "+",      Action::betUp},
 };
 
 const Vector2 infoCenter = {980, 652};
@@ -562,10 +597,12 @@ void drawShoe() {
 
 // balance and bet in the bottom left corner
 void drawMoney(const Game& game) {
-    drawText(uiFont, "BALANCE", 24, 628, 16, cream);
-    drawText(uiFont, std::to_string(game.getBalance()), 110, 624, 24, goldLight);
-    drawText(uiFont, "BET", 24, 664, 16, cream);
-    drawText(uiFont, std::to_string(game.getBet()), 110, 660, 24, goldLight);
+    drawText(uiFont, "BALANCE", 24, 629, 14, cream);
+    drawText(uiFont, std::to_string(game.getBalance()), 100, 624, 24, goldLight);
+
+    // the bet between its - and + buttons
+    drawText(uiFont, "BET", 24, 665, 14, cream);
+    drawTextCentered(uiFont, std::to_string(game.getBet()), 159, 661, 22, goldLight);
 }
 
 void drawBanner(const std::string& text, const std::string& subtext) {
@@ -673,7 +710,7 @@ void drawTable(const Game& game) {
         if (handWidth > maxWidth) {
             handWidth = maxWidth;
         }
-        drawChip(centerX - handWidth / 2 - 50, playerY + cardH / 2, stakes[i]);
+        drawChipStack(centerX - handWidth / 2 - 50, playerY + cardH / 2, stakes[i]);
 
         std::string label = split ? "HAND " + std::to_string(i + 1) : "YOU";
         label += "   " + std::to_string(visibleValue(hand, handTimes[i]));
@@ -686,7 +723,7 @@ void drawTable(const Game& game) {
 
     // the bet waiting for the next round
     if (state == State::ready) {
-        drawChip(screenWidth / 2.0f, playerY + cardH / 2, game.getBet());
+        drawChipStack(screenWidth / 2.0f, playerY + cardH / 2, game.getBet());
     }
 
     // messages
