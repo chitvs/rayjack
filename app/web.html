@@ -32,15 +32,47 @@
                 display: block;
             }
         }
+        /* on phones: a button to hide the browser bars */
+        #full {
+            display: none;
+            position: fixed;
+            top: 8px;
+            left: 8px;
+            padding: 6px 10px;
+            border: 0;
+            border-radius: 6px;
+            font: 12px monospace;
+            background: #d4af37;
+            color: #1e1e1e;
+        }
+        @media (pointer: coarse) {
+            #full.ok {
+                display: block;
+            }
+        }
     </style>
 </head>
 <body>
     <canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
     <div id="turn">TURN YOUR PHONE SIDEWAYS</div>
+    <button id="full">FULLSCREEN</button>
     <script>
         var Module = {
             canvas: document.getElementById("canvas")
         };
+
+        // full screen and sideways; the button hides itself while in full screen
+        var full = document.getElementById("full");
+        full.onclick = function () {
+            document.documentElement.requestFullscreen().then(function () {
+                return screen.orientation.lock("landscape");
+            }).catch(function () {});
+        };
+        function showFull() {
+            full.classList.toggle("ok", document.fullscreenEnabled && !document.fullscreenElement);
+        }
+        document.onfullscreenchange = showFull;
+        showFull();
     </script>
     {{{ SCRIPT }}}
 </body>
