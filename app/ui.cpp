@@ -195,14 +195,26 @@ float speed(float normalSeconds) {
     return normalSeconds * speedScale[dealerSpeed];
 }
 
-int getSpeed() {
-    return dealerSpeed;
+// Sound, on or off with the button next to "i"
+bool soundOn = true;
+
+void setSound(bool on) {
+    soundOn = on;
+    SetMasterVolume(on ? 1.0f : 0.0f);
 }
 
-void setSpeed(int speed) {
-    if (speed >= 0 && speed <= 2) {
-        dealerSpeed = speed;
+Settings getSettings() {
+    Settings settings;
+    settings.speed = dealerSpeed;
+    settings.sound = soundOn;
+    return settings;
+}
+
+void setSettings(const Settings& settings) {
+    if (settings.speed >= 0 && settings.speed <= 2) {
+        dealerSpeed = settings.speed;
     }
+    setSound(settings.sound);
 }
 
 // between the dealer's cards
@@ -478,6 +490,7 @@ struct Button {
 
 // the "i" button on the right of the bar, and the X that closes the rules panel
 const Rectangle infoRect = {960, 632, 40, 40};
+const Rectangle soundRect = {910, 632, 40, 40};
 const Rectangle closeRect = {904, 44, 34, 34};
 
 bool isEnabled(const Game& game, Action action) {
@@ -555,6 +568,23 @@ void drawInfoButton() {
     drawButton(Button{infoRect, "i", Action::none});
 }
 
+// the sound button: a speaker, with waves when on and a cross when off
+void drawSoundButton() {
+    drawButton(Button{soundRect, "", Action::none});
+    float x = soundRect.x + 10;
+    float y = soundRect.y + 20;
+    DrawRectangleRec(Rectangle{x, y - 4, 5, 8}, buttonText);
+    fillTriangle(Vector2{x + 4, y - 4}, Vector2{x + 11, y - 10}, Vector2{x + 11, y + 10}, buttonText);
+    fillTriangle(Vector2{x + 4, y - 4}, Vector2{x + 11, y + 10}, Vector2{x + 4, y + 4}, buttonText);
+    if (soundOn) {
+        DrawRing(Vector2{x + 11, y}, 4, 6, -50, 50, 12, buttonText);
+        DrawRing(Vector2{x + 11, y}, 9, 11, -50, 50, 12, buttonText);
+    } else {
+        DrawLineEx(Vector2{x + 14, y - 5}, Vector2{x + 22, y + 5}, 2.5f, buttonText);
+        DrawLineEx(Vector2{x + 22, y - 5}, Vector2{x + 14, y + 5}, 2.5f, buttonText);
+    }
+}
+
 // Input
 bool helpOpen = false;
 bool betting = true;    // the table is cleared to place the next bet
@@ -580,6 +610,15 @@ Action getAction(const Game& game) {
         helpOpen = !helpOpen;
         confirmReset = false;
     }
+
+    // sound on or off, at any time
+    bool soundClicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+                     && CheckCollisionPointRec(GetMousePosition(), soundRect);
+    if (IsKeyPressed(KEY_M) || (soundClicked && !helpOpen)) {
+        setSound(!soundOn);
+        playChip();
+    }
+
     if (helpOpen) {
         // the settings: dealer speed, and reset stats with a second click to confirm
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -604,6 +643,11 @@ Action getAction(const Game& game) {
                 confirmReset = true;
             }
         }
+        return Action::none;
+    }
+
+    // cards still moving: wait for them, so you never play a card you have not seen
+    if (animating()) {
         return Action::none;
     }
 
@@ -839,6 +883,7 @@ void drawHelp(const Game& game) {
     helpKey("UP DOWN", "BET", right + 205, top + 266 + 3 * row);
     helpKey("I", "RULES", right, top + 266 + 4 * row);
     helpKey("Q", "QUIT", right + 205, top + 266 + 4 * row);
+    helpKey("M", "SOUND", right, top + 266 + 5 * row);
 
     DrawLineEx(Vector2{r.x + 440, top}, Vector2{r.x + 440, top + 370}, 1, Fade(gold, 0.3f));
 
@@ -929,7 +974,8 @@ void drawTable(const Game& game) {
     // placing the bet: before the first round, or after a round when the bet changes
     bool placing = (state == State::ready || (state == State::finished && betting));
 
-    bool banner = (placing || state == State::insurance || (state == State::finished && !busy));
+    bool insurance = (state == State::insurance && !busy);
+    bool banner = (placing || insurance || (state == State::finished && !busy));
     drawFelt(!banner);
     drawShoe();
     drawMoney(game);
@@ -945,7 +991,7 @@ void drawTable(const Game& game) {
         drawBanner("PLACE YOUR BET", game.getBalance() < minBet
                    ? "OUT OF CHIPS: A NEW BANKROLL OF " + std::to_string(startBalance) + " AT THE NEXT DEAL"
                    : "THEN DEAL.  PRESS I FOR RULES AND KEYS");
-    } else if (state == State::insurance) {
+    } else if (insurance) {
         std::string cost = std::to_string(stakes[0] / 2);
         drawBanner("INSURANCE?", game.canInsure()
                    ? "IT COSTS " + cost + " AND PAYS 2 TO 1 IF THE DEALER HAS BLACKJACK"
@@ -987,6 +1033,7 @@ void drawTable(const Game& game) {
     for (const Button& b : barButtons(game)) {
         drawButton(b);
     }
+    drawSoundButton();
     drawInfoButton();
 
     if (helpOpen) {
