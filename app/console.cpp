@@ -3,6 +3,7 @@
 #include <string>
 
 #include "game.h"
+#include "save.h"
 
 using namespace std;
 
@@ -21,6 +22,7 @@ string outcomeToString(Outcome o) {
         case Outcome::playerBust: return "You busted.";
         case Outcome::dealerBust: return "The house busted. You won!";
         case Outcome::push: return "The game is a draw.";
+        case Outcome::surrender: return "You surrendered.";
         case Outcome::none: return "";
     }
     return "?";
@@ -37,6 +39,8 @@ int main() {
     cout << "Game started! Type exit to end the game." << endl;
 
     Game game;
+    string path = savePath();
+    loadGame(game, path);
     int roundNumber = 1;
 
     while (answer != "exit") {
@@ -47,6 +51,7 @@ int main() {
         cout << "Balance: " << game.getBalance() << endl;
         cout << "Your bet? [enter for " << game.getBet() << "]" << endl;
         if (!getline(cin, answer) || answer == "exit") {
+            saveGame(game, path);
             return 0;
         }
         if (!answer.empty()) {
@@ -54,6 +59,25 @@ int main() {
         }
 
         game.startRound();
+
+        // insurance, when the dealer shows an ace
+        if (game.getState() == State::insurance) {
+            cout << "The house shows: " << game.getDealer().getCards().front().toString() << endl;
+            if (game.canInsure()) {
+                cout << "Insurance for " << game.getStakes()[0] / 2 << "? [yes/no]" << endl;
+                if (!getline(cin, answer) || answer == "exit") {
+                    saveGame(game, path);
+                    return 0;
+                }
+            } else {
+                answer = "no";
+            }
+            if (answer == "yes") {
+                game.takeInsurance();
+            } else {
+                game.declineInsurance();
+            }
+        }
 
         // player turn, one hand at a time
         while (game.getState() == State::playerTurn) {
@@ -74,8 +98,12 @@ int main() {
             if (game.canSplit()) {
                 options += "/split";
             }
+            if (game.canSurrender()) {
+                options += "/surrender";
+            }
             cout << "What do you do? [" << options << "]" << endl;
             if (!getline(cin, answer) || answer == "exit") {
+                saveGame(game, path);
                 return 0;
             }
 
@@ -87,6 +115,8 @@ int main() {
                 game.doubleDown();
             } else if (answer == "split" && game.canSplit()) {
                 game.split();
+            } else if (answer == "surrender" && game.canSurrender()) {
+                game.surrender();
             } else {
                 cout << "Type one of: " << options << endl;
             }
@@ -114,7 +144,11 @@ int main() {
         } else if (net < 0) {
             cout << "You lost " << -net << "." << endl;
         }
+        if (game.getInsuranceBet() > 0) {
+            cout << (game.getDealer().isBlackjack() ? "The insurance pays 2 to 1." : "The insurance is lost.") << endl;
+        }
         cout << "Balance: " << game.getBalance() << endl;
+        saveGame(game, path);
 
         cout << endl << "Press enter for a new round, or type exit." << endl;
         if (!getline(cin, answer)) {

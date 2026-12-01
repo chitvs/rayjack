@@ -1,6 +1,7 @@
 #include <initializer_list>
+#include <cstdio>
 #include <iostream>
-#include <set>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -8,6 +9,7 @@
 #include "deck.h"
 #include "game.h"
 #include "hand.h"
+#include "save.h"
 
 int failures = 0;
 
@@ -40,20 +42,26 @@ void testHand() {
 
 void testDeck() {
     Deck deck;
-    check(!deck.needsShuffle(), "a full deck needs no shuffle");
+    const int shoe = deckCount * 52;
+    check(!deck.needsShuffle(), "a full shoe needs no shuffle");
 
-    std::set<std::pair<int, int>> seen;
-    for (int drawn = 1; drawn <= 52; drawn++) {
+    std::map<std::pair<int, int>, int> seen;
+    for (int drawn = 1; drawn <= shoe; drawn++) {
         Card c = deck.draw();
-        seen.insert({static_cast<int>(c.getRank()), static_cast<int>(c.getSuit())});
-        if (drawn == 39) {
-            check(!deck.needsShuffle(), "13 cards left: no shuffle yet");
+        seen[{static_cast<int>(c.getRank()), static_cast<int>(c.getSuit())}]++;
+        if (drawn == shoe - 78) {
+            check(!deck.needsShuffle(), "a quarter of the shoe left: no shuffle yet");
         }
-        if (drawn == 40) {
-            check(deck.needsShuffle(), "12 cards left: shuffle");
+        if (drawn == shoe - 77) {
+            check(deck.needsShuffle(), "less than a quarter left: shuffle");
         }
     }
-    check(seen.size() == 52, "a deck has 52 different cards");
+    check(seen.size() == 52, "the shoe has all 52 cards");
+    bool six = true;
+    for (const auto& entry : seen) {
+        six = six && entry.second == deckCount;
+    }
+    check(six, "each card is in the shoe once per deck");
 }
 
 // a game whose deck deals the given ranks first, then only twos
@@ -62,7 +70,7 @@ Game stackedGame(std::initializer_list<Rank> ranks) {
     for (Rank r : ranks) {
         cards.push_back(Card(r, Suit::Hearts));
     }
-    while (cards.size() < 52) {
+    while (cards.size() < static_cast<std::size_t>(deckCount * 52)) {
         cards.push_back(Card(Rank::Two, Suit::Clubs));
     }
     return Game(Deck(cards));
@@ -159,10 +167,72 @@ void testGame() {
     check(g9.getBalance() == startBalance - minBet, "a new bankroll when out of chips");
 }
 
+// insurance, surrender, the dealer peek, stats and saving
+void testExtras() {
+    // insurance taken, the dealer has blackjack: the insurance pays 2 to 1
+    Game g1 = stackedGame({Rank::Ten, Rank::Ace, Rank::Nine, Rank::King});
+    g1.startRound();
+    check(g1.getState() == State::insurance, "an ace showing offers insurance");
+    g1.takeInsurance();
+    check(g1.getState() == State::finished, "a dealer blackjack ends the round");
+    check(g1.getOutcomes()[0] == Outcome::dealerWin, "the dealer blackjack wins");
+    check(g1.getBalance() == 1000, "insurance makes up for the lost bet");
+
+    // insurance declined, the dealer has blackjack
+    Game g2 = stackedGame({Rank::Ten, Rank::Ace, Rank::Nine, Rank::King});
+    g2.startRound();
+    g2.declineInsurance();
+    check(g2.getBalance() == 990, "without insurance the bet is lost");
+
+    // insurance taken, no dealer blackjack: the insurance is lost, the game goes on
+    Game g3 = stackedGame({Rank::Ten, Rank::Ace, Rank::Nine, Rank::Six});
+    g3.startRound();
+    g3.takeInsurance();
+    check(g3.getState() == State::playerTurn, "no dealer blackjack: the player plays");
+    g3.stand();
+    playDealer(g3);
+    check(g3.getOutcomes()[0] == Outcome::playerWin, "19 beats a soft 17");
+    check(g3.getBalance() == 1005, "the win minus the lost insurance");
+
+    // a ten showing: the dealer peeks at once
+    Game g4 = stackedGame({Rank::Ten, Rank::King, Rank::Nine, Rank::Ace});
+    g4.startRound();
+    check(g4.getState() == State::finished, "a dealer blackjack under a ten ends the round");
+    check(g4.getBalance() == 990, "the bet is lost to the dealer blackjack");
+
+    // surrender gives half the bet back
+    Game g5 = stackedGame({Rank::Ten, Rank::Ten, Rank::Six, Rank::Seven});
+    g5.startRound();
+    check(g5.canSurrender(), "can surrender on the first two cards");
+    check(g5.getBankroll() == 1000, "the bankroll counts the bet on the table");
+    g5.surrender();
+    check(g5.getOutcomes()[0] == Outcome::surrender, "surrender ends the hand");
+    check(g5.getBalance() == 995, "surrender gives half the bet back");
+
+    // stats
+    Game g6 = stackedGame({Rank::Ace, Rank::Nine, Rank::King, Rank::Seven});
+    g6.startRound();
+    const Stats& stats = g6.getStats();
+    check(stats.hands == 1 && stats.won == 1 && stats.blackjacks == 1, "a blackjack is counted");
+    check(stats.best == 1015, "the best balance is kept");
+
+    // save and load
+    const std::string path = "rayjack-test-save.txt";
+    saveGame(g6, path);
+    Game loaded;
+    check(loadGame(loaded, path), "the save file is read");
+    check(loaded.getBalance() == 1015, "the balance is loaded");
+    check(loaded.getStats().blackjacks == 1, "the stats are loaded");
+    std::remove(path.c_str());
+    Game fresh;
+    check(!loadGame(fresh, path), "no save file: a new game");
+}
+
 int main() {
     testHand();
     testDeck();
     testGame();
+    testExtras();
 
     if (failures == 0) {
         std::cout << "all tests passed" << std::endl;

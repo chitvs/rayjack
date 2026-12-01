@@ -27,9 +27,11 @@ const Suit allSuits[] = {
 
 void Deck::reset() {
     cards.clear();
-    for (Rank r : allRanks) {
-        for (Suit s : allSuits) {
-            cards.push_back(Card(r, s));
+    for (int d = 0; d < deckCount; d++) {
+        for (Rank r : allRanks) {
+            for (Suit s : allSuits) {
+                cards.push_back(Card(r, s));
+            }
         }
     }
     shuffle();

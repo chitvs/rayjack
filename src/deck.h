@@ -1,9 +1,13 @@
 #pragma once
 
+#include <cstddef>
 #include <random>
 #include <vector>
 
 #include "card.h"
+
+// a shoe of six decks, like at most casino tables
+const int deckCount = 6;
 
 class Deck {
     private:
@@ -24,8 +28,8 @@ class Deck {
         void shuffle();
         Card draw();
 
-        // cut card: reshuffle when less than a quarter of the deck is left
+        // cut card: reshuffle when less than a quarter of the shoe is left
         bool needsShuffle() const {
-            return cards.size() < 13;
+            return cards.size() < static_cast<std::size_t>(deckCount * 52 / 4);
         }
 };

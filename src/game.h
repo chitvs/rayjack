@@ -9,6 +9,7 @@
 // Game state
 enum class State {
     ready,
+    insurance,   // the dealer shows an ace: insurance is offered
     playerTurn,
     dealerTurn,
     finished
@@ -22,12 +23,23 @@ enum class Outcome {
     dealerWin,
     playerBust,
     dealerBust,
-    push
+    push,
+    surrender
 };
 
 // Money
 const int startBalance = 1000;
 const int minBet = 10;
+
+// Counted over all the rounds, and saved between games
+struct Stats {
+    int hands = 0;
+    int won = 0;
+    int lost = 0;
+    int pushed = 0;
+    int blackjacks = 0;
+    int best = startBalance;    // the highest balance reached
+};
 
 class Game {
     private:
@@ -42,10 +54,15 @@ class Game {
         int bet;                        // the bet for the next round
         int lastNet;                    // money won or lost in the last round
         int round;                      // how many rounds were dealt
+        int insuranceBet;               // 0 if insurance was not taken
+        bool surrendered;
+        Stats stats;
 
+        void peek();
         void nextHand();
         void playerDone();
         Outcome resultOf(const Hand& hand, bool natural) const;
+        void countHand(Outcome outcome);
         void decideOutcome();
 
     public:
@@ -54,7 +71,11 @@ class Game {
 
         explicit Game(Deck d)
             : deck(d), hands(1), stakes(1, 0), outcomes(1, Outcome::none), current(0),
-              state(State::ready), balance(startBalance), bet(minBet), lastNet(0), round(0) {}
+              state(State::ready), balance(startBalance), bet(minBet), lastNet(0), round(0),
+              insuranceBet(0), surrendered(false) {}
+
+        // brings back a saved game, before the first round
+        void restore(int savedBalance, int savedBet, const Stats& savedStats);
 
         void setBet(int amount);
         void startRound();
@@ -62,11 +83,19 @@ class Game {
         void stand();
         void doubleDown();
         void split();
+        void surrender();
+        void takeInsurance();
+        void declineInsurance();
         void dealerStep();
 
         bool canDeal() const;
         bool canDouble() const;
         bool canSplit() const;
+        bool canSurrender() const;
+        bool canInsure() const;
+
+        // the balance plus the bets still on the table
+        int getBankroll() const;
 
         // Getters
         State getState() const {
@@ -107,5 +136,13 @@ class Game {
 
         int getRound() const {
             return round;
+        }
+
+        int getInsuranceBet() const {
+            return insuranceBet;
+        }
+
+        const Stats& getStats() const {
+            return stats;
         }
 };

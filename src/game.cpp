@@ -9,12 +9,33 @@ int payout(Outcome outcome, int stake) {
         case Outcome::playerWin:
         case Outcome::dealerBust:      return stake * 2;
         case Outcome::push:            return stake;
+        case Outcome::surrender:       return stake / 2;
         default:                       return 0;
     }
 }
 
 bool Game::canDeal() const {
     return state == State::ready || state == State::finished;
+}
+
+void Game::restore(int savedBalance, int savedBet, const Stats& savedStats) {
+    if (state != State::ready) {
+        return;
+    }
+    balance = savedBalance;
+    stats = savedStats;
+    setBet(savedBet);
+}
+
+int Game::getBankroll() const {
+    if (canDeal()) {
+        return balance;
+    }
+    int onTable = insuranceBet;
+    for (int stake : stakes) {
+        onTable += stake;
+    }
+    return balance + onTable;
 }
 
 void Game::setBet(int amount) {
@@ -50,6 +71,8 @@ void Game::startRound() {
     outcomes.assign(1, Outcome::none);
     current = 0;
     lastNet = 0;
+    insuranceBet = 0;
+    surrendered = false;
     round++;
     balance -= bet;
 
@@ -60,13 +83,64 @@ void Game::startRound() {
     hands[0].add(deck.draw());
     dealer.add(deck.draw());
 
-    // blackjack right away
-    if (hands[0].isBlackjack() || dealer.isBlackjack()) {
+    // a player blackjack is paid right away
+    if (hands[0].isBlackjack()) {
         decideOutcome();
         return;
     }
 
-    state = State::playerTurn;
+    // with an ace showing the player can buy insurance before the dealer peeks
+    if (dealer.getCards()[0].getRank() == Rank::Ace) {
+        state = State::insurance;
+        return;
+    }
+
+    peek();
+}
+
+// the dealer checks the hidden card: a blackjack ends the round
+void Game::peek() {
+    if (dealer.isBlackjack()) {
+        decideOutcome();
+    } else {
+        state = State::playerTurn;
+    }
+}
+
+bool Game::canInsure() const {
+    return state == State::insurance && balance >= stakes[0] / 2;
+}
+
+// insurance costs half the bet and pays 2 to 1 if the dealer has blackjack
+void Game::takeInsurance() {
+    if (!canInsure()) {
+        return;
+    }
+    insuranceBet = stakes[0] / 2;
+    balance -= insuranceBet;
+    peek();
+}
+
+void Game::declineInsurance() {
+    if (state != State::insurance) {
+        return;
+    }
+    peek();
+}
+
+bool Game::canSurrender() const {
+    return state == State::playerTurn
+        && hands.size() == 1
+        && hands[0].getCards().size() == 2;
+}
+
+// give up the hand and get half the bet back
+void Game::surrender() {
+    if (!canSurrender()) {
+        return;
+    }
+    surrendered = true;
+    decideOutcome();
 }
 
 void Game::hit() {
@@ -187,7 +261,9 @@ Outcome Game::resultOf(const Hand& hand, bool natural) const {
     int p = hand.value();
     int d = dealer.value();
 
-    if (hand.isBust()) {
+    if (surrendered) {
+        return Outcome::surrender;
+    } else if (hand.isBust()) {
         return Outcome::playerBust;
     } else if (playerBlackjack && dealer.isBlackjack()) {
         return Outcome::push;
@@ -205,6 +281,26 @@ Outcome Game::resultOf(const Hand& hand, bool natural) const {
     return Outcome::push;
 }
 
+void Game::countHand(Outcome outcome) {
+    stats.hands++;
+    switch (outcome) {
+        case Outcome::playerBlackjack:
+            stats.blackjacks++;
+            stats.won++;
+            break;
+        case Outcome::playerWin:
+        case Outcome::dealerBust:
+            stats.won++;
+            break;
+        case Outcome::push:
+            stats.pushed++;
+            break;
+        default:
+            stats.lost++;
+            break;
+    }
+}
+
 void Game::decideOutcome() {
     state = State::finished;
 
@@ -215,10 +311,18 @@ void Game::decideOutcome() {
         outcomes[i] = resultOf(hands[i], natural);
         paid += payout(outcomes[i], stakes[i]);
         staked += stakes[i];
+        countHand(outcomes[i]);
+    }
+
+    // the insurance bet and its 2 to 1 win
+    staked += insuranceBet;
+    if (insuranceBet > 0 && dealer.isBlackjack()) {
+        paid += insuranceBet * 3;
     }
 
     balance += paid;
     lastNet = paid - staked;
+    stats.best = std::max(stats.best, balance);
 
     // keep the next bet affordable
     setBet(bet);
