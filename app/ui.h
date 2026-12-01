@@ -14,6 +14,9 @@ enum class Action {
     stand,
     doubleDown,
     split,
+    surrender,
+    insure,
+    noInsure,
     betDown,
     betUp
 };

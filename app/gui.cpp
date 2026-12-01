@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <string>
 
 #include "raylib.h"
 
 #include "game.h"
+#include "save.h"
 #include "ui.h"
 
 int main() {
@@ -14,7 +16,11 @@ int main() {
     InitAudioDevice();
     initUi();
 
+    // balance, bet and stats from the last game
     Game game;
+    std::string path = savePath();
+    loadGame(game, path);
+    int savedRound = game.getRound();
 
     // time between dealer cards, in seconds
     const float dealerDelay = 0.6f;
@@ -49,6 +55,12 @@ int main() {
             game.doubleDown();
         } else if (action == Action::split) {
             game.split();
+        } else if (action == Action::surrender) {
+            game.surrender();
+        } else if (action == Action::insure) {
+            game.takeInsurance();
+        } else if (action == Action::noInsure) {
+            game.declineInsurance();
         } else if (action == Action::betDown) {
             game.setBet(game.getBet() - minBet);
         } else if (action == Action::betUp) {
@@ -66,6 +78,12 @@ int main() {
             dealerTimer = 0.0f;
         }
 
+        // save after every round
+        if (game.getState() == State::finished && game.getRound() != savedRound) {
+            saveGame(game, path);
+            savedRound = game.getRound();
+        }
+
         // draw
         BeginDrawing();
         BeginMode2D(camera);
@@ -74,6 +92,7 @@ int main() {
         EndDrawing();
     }
 
+    saveGame(game, path);
     closeUi();
     CloseAudioDevice();
     CloseWindow();

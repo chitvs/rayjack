@@ -255,7 +255,8 @@ void trackCards(const Game& game) {
     }
 
     // the hidden card turns when the player's turn is over, once it is on the table
-    if (dealerTimes.size() > 1 && game.getState() != State::playerTurn && holeFlip < 0) {
+    bool hidden = (game.getState() == State::playerTurn || game.getState() == State::insurance);
+    if (dealerTimes.size() > 1 && !hidden && holeFlip < 0) {
         holeFlip = std::max(t, dealerTimes[1] + slideTime);
     }
 
@@ -435,19 +436,8 @@ void drawChipStack(float x, float y, int amount) {
 // Buttons
 struct Button {
     Rectangle rect;
-    const char* label;
+    std::string label;
     Action action;
-};
-
-// the bottom bar: money on the left, actions in the middle, info on the right
-const Button buttons[] = {
-    {Rectangle{256, 632, 96, 40}, "DEAL",   Action::deal},
-    {Rectangle{360, 632, 96, 40}, "HIT",    Action::hit},
-    {Rectangle{464, 632, 96, 40}, "STAND",  Action::stand},
-    {Rectangle{568, 632, 96, 40}, "DOUBLE", Action::doubleDown},
-    {Rectangle{672, 632, 96, 40}, "SPLIT",  Action::split},
-    {Rectangle{100, 656, 28, 28}, "-",      Action::betDown},
-    {Rectangle{190, 656, 28, 28}, "+",      Action::betUp},
 };
 
 const Vector2 infoCenter = {980, 652};
@@ -462,22 +452,60 @@ bool isEnabled(const Game& game, Action action) {
         case Action::stand:      return game.getState() == State::playerTurn;
         case Action::doubleDown: return game.canDouble();
         case Action::split:      return game.canSplit();
+        case Action::surrender:  return game.canSurrender();
+        case Action::insure:     return game.canInsure();
+        case Action::noInsure:   return game.getState() == State::insurance;
         case Action::none:       return false;
     }
     return false;
 }
 
-void drawButton(const Button& b, bool enabled) {
-    bool hover = enabled && CheckCollisionPointRec(GetMousePosition(), b.rect);
-    Color fill = !enabled ? Fade(gold, 0.25f) : (hover ? goldLight : gold);
-    Color text = enabled ? buttonText : Fade(buttonText, 0.5f);
+// the bottom bar: only the buttons you can use now, centered
+std::vector<Button> barButtons(const Game& game) {
+    const std::pair<const char*, Action> all[] = {
+        {"DEAL", Action::deal},
+        {"INSURANCE", Action::insure},
+        {"NO INSURANCE", Action::noInsure},
+        {"HIT", Action::hit},
+        {"STAND", Action::stand},
+        {"DOUBLE", Action::doubleDown},
+        {"SPLIT", Action::split},
+        {"SURRENDER", Action::surrender},
+    };
+
+    std::vector<Button> bar;
+    float total = 0;
+    for (const auto& item : all) {
+        if (isEnabled(game, item.second)) {
+            float w = std::max(96.0f, measureText(uiFont, item.first, 20).x + 36);
+            bar.push_back(Button{Rectangle{0, 632, w, 40}, item.first, item.second});
+            total += w + 10;
+        }
+    }
+
+    float x = screenWidth / 2.0f - (total - 10) / 2.0f;
+    for (Button& b : bar) {
+        b.rect.x = x;
+        x += b.rect.width + 10;
+    }
+
+    // the bet buttons, while betting
+    if (game.canDeal()) {
+        bar.push_back(Button{Rectangle{100, 656, 28, 28}, "-", Action::betDown});
+        bar.push_back(Button{Rectangle{190, 656, 28, 28}, "+", Action::betUp});
+    }
+    return bar;
+}
+
+void drawButton(const Button& b) {
+    bool hover = CheckCollisionPointRec(GetMousePosition(), b.rect);
 
     DrawRectangleRounded(Rectangle{b.rect.x + 3, b.rect.y + 4, b.rect.width, b.rect.height},
-                         0.3f, 8, Fade(BLACK, enabled ? 0.35f : 0.1f));
-    DrawRectangleRounded(b.rect, 0.3f, 8, fill);
+                         0.3f, 8, Fade(BLACK, 0.35f));
+    DrawRectangleRounded(b.rect, 0.3f, 8, hover ? goldLight : gold);
     float size = b.rect.height / 2;
     drawTextCentered(uiFont, b.label, b.rect.x + b.rect.width / 2.0f,
-                     b.rect.y + (b.rect.height - size) / 2.0f, size, text);
+                     b.rect.y + (b.rect.height - size) / 2.0f, size, buttonText);
 }
 
 // the round "i" button
@@ -490,6 +518,7 @@ void drawInfoButton() {
 
 // Input
 bool helpOpen = false;
+bool betting = true;    // the table is cleared to place the next bet
 
 bool pressed(int key) {
     return IsKeyPressed(key) || IsKeyPressedRepeat(key);
@@ -518,16 +547,26 @@ Action getAction(const Game& game) {
         wanted = Action::doubleDown;
     } else if (IsKeyPressed(KEY_P)) {
         wanted = Action::split;
+    } else if (IsKeyPressed(KEY_R)) {
+        wanted = Action::surrender;
+    } else if (IsKeyPressed(KEY_Y)) {
+        wanted = Action::insure;
+    } else if (IsKeyPressed(KEY_N)) {
+        wanted = Action::noInsure;
     } else if (pressed(KEY_DOWN)) {
         wanted = Action::betDown;
     } else if (pressed(KEY_UP)) {
         wanted = Action::betUp;
+    } else if (GetMouseWheelMove() > 0) {
+        wanted = Action::betUp;
+    } else if (GetMouseWheelMove() < 0) {
+        wanted = Action::betDown;
     }
 
     // mouse
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         Vector2 mouse = GetMousePosition();
-        for (const Button& b : buttons) {
+        for (const Button& b : barButtons(game)) {
             if (CheckCollisionPointRec(mouse, b.rect)) {
                 wanted = b.action;
             }
@@ -537,9 +576,16 @@ Action getAction(const Game& game) {
     if (!isEnabled(game, wanted)) {
         return Action::none;
     }
-    if (wanted == Action::betDown || wanted == Action::betUp
+    if (wanted == Action::betDown || wanted == Action::betUp || wanted == Action::insure
         || wanted == Action::doubleDown || wanted == Action::split) {
         playChip();
+    }
+
+    // changing the bet clears the table, dealing shows it again
+    if (wanted == Action::betDown || wanted == Action::betUp) {
+        betting = true;
+    } else if (wanted == Action::deal) {
+        betting = false;
     }
     return wanted;
 }
@@ -553,6 +599,7 @@ std::string outcomeMessage(Outcome outcome) {
         case Outcome::playerBust:      return "BUST - YOU LOSE";
         case Outcome::dealerBust:      return "DEALER BUSTS - YOU WIN";
         case Outcome::push:            return "PUSH";
+        case Outcome::surrender:       return "YOU SURRENDER";
         case Outcome::none:            return "";
     }
     return "";
@@ -567,6 +614,7 @@ std::string outcomeTag(Outcome outcome) {
         case Outcome::dealerWin:       return "LOSE";
         case Outcome::playerBust:      return "BUST";
         case Outcome::push:            return "PUSH";
+        case Outcome::surrender:       return "SURRENDER";
         case Outcome::none:            return "";
     }
     return "";
@@ -608,7 +656,7 @@ void drawMoney(const Game& game) {
 void drawBanner(const std::string& text, const std::string& subtext) {
     float size = 36.0f;
     Vector2 m = measureText(uiFont, text, size);
-    float w = m.x + 60;
+    float w = std::max(m.x, measureText(uiFont, subtext, 18).x) + 60;
     float h = m.y + 28 + (subtext.empty() ? 0 : 30);
     Rectangle r = {screenWidth / 2.0f - w / 2.0f, 300, w, h};
 
@@ -625,65 +673,113 @@ std::string signedAmount(int amount) {
     return (amount > 0 ? "+" : "") + std::to_string(amount);
 }
 
-void drawHelp() {
-    const char* rules[] = {
-        "GET CLOSER TO 21 THAN THE DEALER WITHOUT GOING OVER",
-        "",
-        "2 TO 10 ARE WORTH THEIR NUMBER, J Q K ARE WORTH 10",
-        "AN ACE IS WORTH 1 OR 11",
-        "",
-        "HIT TAKES ANOTHER CARD, STAND KEEPS YOUR HAND",
-        "OVER 21 YOU BUST AND LOSE",
-        "DOUBLE: TWICE THE BET AND EXACTLY ONE MORE CARD",
-        "SPLIT: A PAIR BECOMES TWO HANDS, ONE BET EACH",
-        "",
-        "THE DEALER DRAWS UNTIL 17 OR MORE",
-        "THE SAME TOTAL IS A PUSH: YOU GET YOUR BET BACK",
-        "A WIN PAYS 1 TO 1, A BLACKJACK PAYS 3 TO 2",
-    };
-    const char* keys[] = {
-        "D DEAL    H HIT    S STAND    X DOUBLE    P SPLIT",
-        "UP DOWN BET    I INFO    Q QUIT",
-    };
+// Rules panel, laid out like the rules card of a casino table
+const float helpWidth = 360;
 
-    DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.6f));
-
-    Rectangle r = {screenWidth / 2.0f - 380, 40, 760, 640};
-    DrawRectangleRounded(Rectangle{r.x - 2, r.y - 2, r.width + 4, r.height + 4}, 0.06f, 8, gold);
-    DrawRectangleRounded(r, 0.06f, 8, Color{12, 30, 20, 250});
-
-    drawTextCentered(uiFont, "HOW TO PLAY", screenWidth / 2.0f, r.y + 28, 32, goldLight);
-    float y = r.y + 85;
-    for (const char* line : rules) {
-        drawTextCentered(uiFont, line, screenWidth / 2.0f, y, 18, cream);
-        y += 27;
-    }
-
-    y += 20;
-    drawTextCentered(uiFont, "KEYS", screenWidth / 2.0f, y, 24, goldLight);
-    y += 40;
-    for (const char* line : keys) {
-        drawTextCentered(uiFont, line, screenWidth / 2.0f, y, 18, cream);
-        y += 27;
-    }
-
-    drawTextCentered(uiFont, "PRESS I TO CLOSE", screenWidth / 2.0f, r.y + r.height - 40, 18, gold);
+void helpTitle(const char* text, float x, float y) {
+    drawText(uiFont, text, x, y, 20, goldLight);
+    DrawLineEx(Vector2{x, y + 26}, Vector2{x + helpWidth, y + 26}, 1, Fade(gold, 0.6f));
 }
 
-void drawTable(const Game& game) {
+void helpLine(const char* text, float x, float y) {
+    drawText(uiFont, text, x, y, 16, cream);
+}
+
+// a name on the left and its value on the right, like a pay table
+void helpRow(const char* name, const char* value, float x, float y) {
+    drawText(uiFont, name, x, y, 16, cream);
+    float w = measureText(uiFont, value, 16).x;
+    drawText(uiFont, value, x + helpWidth - w, y, 16, goldLight);
+}
+
+// a key in gold and what it does
+void helpKey(const char* key, const char* action, float x, float y) {
+    drawText(uiFont, key, x, y, 16, goldLight);
+    drawText(uiFont, action, x + 85, y, 16, cream);
+}
+
+void drawHelp(const Game& game) {
+    DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.6f));
+
+    Rectangle r = {72, 30, 880, 660};
+    DrawRectangleRounded(Rectangle{r.x - 2, r.y - 2, r.width + 4, r.height + 4}, 0.05f, 8, gold);
+    DrawRectangleRounded(r, 0.05f, 8, Color{12, 30, 20, 250});
+    drawTextCentered(uiFont, "HOW TO PLAY", screenWidth / 2.0f, r.y + 22, 32, goldLight);
+
+    float left = r.x + 40;
+    float right = r.x + 480;
+    float top = r.y + 80;
+    const float row = 22;
+
+    // left column
+    helpTitle("GOAL", left, top);
+    helpLine("GET CLOSER TO 21 THAN THE DEALER", left, top + 36);
+    helpLine("WITHOUT GOING OVER", left, top + 36 + row);
+
+    helpTitle("CARD VALUES", left, top + 100);
+    helpRow("2 TO 10", "FACE VALUE", left, top + 136);
+    helpRow("J  Q  K", "10", left, top + 136 + row);
+    helpRow("ACE", "1 OR 11", left, top + 136 + 2 * row);
+
+    helpTitle("PAYOUTS", left, top + 230);
+    helpRow("WIN", "1 TO 1", left, top + 266);
+    helpRow("BLACKJACK", "3 TO 2", left, top + 266 + row);
+    helpRow("INSURANCE", "2 TO 1", left, top + 266 + 2 * row);
+    helpRow("PUSH", "BET BACK", left, top + 266 + 3 * row);
+    helpRow("SURRENDER", "HALF BACK", left, top + 266 + 4 * row);
+
+    // right column
+    const char* rules[] = {
+        "6 DECKS, RESHUFFLED AT THE CUT CARD",
+        "DEALER STANDS ON ALL 17S",
+        "DEALER PEEKS FOR BLACKJACK",
+        "DOUBLE ON ANY TWO CARDS",
+        "SPLIT A PAIR ONCE",
+        "SPLIT ACES GET ONE CARD EACH",
+        "INSURANCE WHEN AN ACE SHOWS",
+        "SURRENDER ON THE FIRST TWO CARDS",
+    };
+    helpTitle("TABLE RULES", right, top);
+    for (int i = 0; i < 8; i++) {
+        helpLine(rules[i], right, top + 36 + i * row);
+    }
+
+    helpTitle("KEYS", right, top + 230);
+    helpKey("D", "DEAL", right, top + 266);
+    helpKey("H", "HIT", right + 205, top + 266);
+    helpKey("S", "STAND", right, top + 266 + row);
+    helpKey("X", "DOUBLE", right + 205, top + 266 + row);
+    helpKey("P", "SPLIT", right, top + 266 + 2 * row);
+    helpKey("R", "SURRENDER", right + 205, top + 266 + 2 * row);
+    helpKey("Y  N", "INSURANCE", right, top + 266 + 3 * row);
+    helpKey("UP DOWN", "BET", right + 205, top + 266 + 3 * row);
+    helpKey("I", "RULES", right, top + 266 + 4 * row);
+    helpKey("Q", "QUIT", right + 205, top + 266 + 4 * row);
+
+    DrawLineEx(Vector2{r.x + 440, top}, Vector2{r.x + 440, top + 370}, 1, Fade(gold, 0.3f));
+
+    // stats, over all the games played
+    const Stats& st = game.getStats();
+    std::string stats = "HANDS " + std::to_string(st.hands)
+                      + "     WON " + std::to_string(st.won)
+                      + "     LOST " + std::to_string(st.lost)
+                      + "     PUSHES " + std::to_string(st.pushed)
+                      + "     BLACKJACKS " + std::to_string(st.blackjacks)
+                      + "     BEST " + std::to_string(st.best);
+    DrawLineEx(Vector2{left, top + 410}, Vector2{right + helpWidth, top + 410}, 1, Fade(gold, 0.6f));
+    drawTextCentered(uiFont, "YOUR STATS", screenWidth / 2.0f, top + 428, 20, goldLight);
+    drawTextCentered(uiFont, stats, screenWidth / 2.0f, top + 464, 16, cream);
+
+    drawTextCentered(uiFont, "PRESS I TO CLOSE", screenWidth / 2.0f, r.y + r.height - 40, 16, gold);
+}
+
+// the dealer, the player's hands and their bets
+void drawCards(const Game& game) {
     State state = game.getState();
     const Hand& dealer = game.getDealer();
     const std::vector<Hand>& hands = game.getHands();
     const std::vector<int>& stakes = game.getStakes();
     const std::vector<Outcome>& outcomes = game.getOutcomes();
-
-    trackCards(game);
-    bool busy = animating();
-
-    bool banner = (state == State::ready || (state == State::finished && !busy));
-    drawFelt(!banner);
-    drawShoe();
-    drawMoney(game);
 
     // dealer
     bool shown = holeFlip >= 0 && GetTime() >= holeFlip + flipTime;
@@ -721,14 +817,48 @@ void drawTable(const Game& game) {
         drawTextCentered(uiFont, label, centerX, playerY + cardH + 14, 22, playing && split ? goldLight : cream);
     }
 
-    // the bet waiting for the next round
-    if (state == State::ready) {
-        drawChipStack(screenWidth / 2.0f, playerY + cardH / 2, game.getBet());
+    // the insurance bet, on the right of the table
+    if (game.getInsuranceBet() > 0) {
+        drawChipStack(840, 350, game.getInsuranceBet());
+    }
+}
+
+void drawTable(const Game& game) {
+    State state = game.getState();
+    const Hand& dealer = game.getDealer();
+    const std::vector<Hand>& hands = game.getHands();
+    const std::vector<int>& stakes = game.getStakes();
+    const std::vector<Outcome>& outcomes = game.getOutcomes();
+
+    trackCards(game);
+    bool busy = animating();
+
+    bool split = (hands.size() > 1);
+
+    // placing the bet: before the first round, or after a round when the bet changes
+    bool placing = (state == State::ready || (state == State::finished && betting));
+
+    bool banner = (placing || state == State::insurance || (state == State::finished && !busy));
+    drawFelt(!banner);
+    drawShoe();
+    drawMoney(game);
+
+    if (!placing) {
+        drawCards(game);
     }
 
     // messages
-    if (state == State::ready) {
-        drawBanner("PRESS DEAL TO START", "PRESS I FOR RULES AND KEYS");
+    if (placing) {
+        // the bet waiting for the next round
+        drawChipStack(screenWidth / 2.0f, playerY + cardH / 2, game.getBet());
+        drawBanner("PLACE YOUR BET", game.getBalance() < minBet
+                   ? "OUT OF CHIPS: A NEW BANKROLL OF " + std::to_string(startBalance) + " AT THE NEXT DEAL"
+                   : "THEN DEAL.  PRESS I FOR RULES AND KEYS");
+    } else if (state == State::insurance) {
+        std::string cost = std::to_string(stakes[0] / 2);
+        drawBanner("INSURANCE?", game.canInsure()
+                   ? "IT COSTS " + cost + " AND PAYS 2 TO 1 IF THE DEALER HAS BLACKJACK"
+                   : "NOT ENOUGH CHIPS FOR INSURANCE");
     } else if (state == State::finished && !busy) {
         int net = game.getLastNet();
         if (!resultShown) {
@@ -744,23 +874,31 @@ void drawTable(const Game& game) {
         std::string text;
         if (split) {
             text = net > 0 ? "YOU WIN" : (net < 0 ? "YOU LOSE" : "EVEN");
+        } else if (outcomes[0] == Outcome::dealerWin && dealer.isBlackjack()) {
+            text = "DEALER BLACKJACK";
         } else {
             text = outcomeMessage(outcomes[0]);
         }
         if (net != 0) {
             text += "   " + signedAmount(net);
         }
-        std::string subtext = game.getBalance() < minBet ? "OUT OF CHIPS: DEAL FOR A NEW BANKROLL" : "";
+
+        std::string subtext;
+        if (game.getBalance() < minBet) {
+            subtext = "OUT OF CHIPS: DEAL FOR A NEW BANKROLL";
+        } else if (game.getInsuranceBet() > 0) {
+            subtext = dealer.isBlackjack() ? "INSURANCE PAYS 2 TO 1" : "INSURANCE LOST";
+        }
         drawBanner(text, subtext);
     }
 
     // buttons
-    for (const Button& b : buttons) {
-        drawButton(b, isEnabled(game, b.action));
+    for (const Button& b : barButtons(game)) {
+        drawButton(b);
     }
     drawInfoButton();
 
     if (helpOpen) {
-        drawHelp();
+        drawHelp(game);
     }
 }
