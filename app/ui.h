@@ -19,7 +19,9 @@ enum class Action {
     noInsure,
     resetStats,
     betDown,
-    betUp
+    betUp,
+    betMin,
+    betMax
 };
 
 // Call after InitWindow / before CloseWindow

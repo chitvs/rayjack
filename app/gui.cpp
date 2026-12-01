@@ -74,6 +74,10 @@ int main() {
             game.setBet(game.getBet() - minBet);
         } else if (action == Action::betUp) {
             game.setBet(game.getBet() + minBet);
+        } else if (action == Action::betMin) {
+            game.setBet(minBet);
+        } else if (action == Action::betMax) {
+            game.setBet(game.getBalance());
         }
 
         // dealer draws one card every getDealerDelay() seconds

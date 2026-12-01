@@ -484,7 +484,9 @@ bool isEnabled(const Game& game, Action action) {
     switch (action) {
         case Action::deal:
         case Action::betDown:
-        case Action::betUp:      return game.canDeal();
+        case Action::betUp:
+        case Action::betMin:
+        case Action::betMax:     return game.canDeal();
         case Action::hit:
         case Action::stand:      return game.getState() == State::playerTurn;
         case Action::doubleDown: return game.canDouble();
@@ -531,6 +533,8 @@ std::vector<Button> barButtons(const Game& game) {
     if (game.canDeal()) {
         bar.push_back(Button{Rectangle{100, 656, 28, 28}, "-", Action::betDown});
         bar.push_back(Button{Rectangle{190, 656, 28, 28}, "+", Action::betUp});
+        bar.push_back(Button{Rectangle{232, 656, 48, 28}, "MIN", Action::betMin});
+        bar.push_back(Button{Rectangle{288, 656, 48, 28}, "MAX", Action::betMax});
     }
     return bar;
 }
@@ -644,13 +648,14 @@ Action getAction(const Game& game) {
     if (!isEnabled(game, wanted)) {
         return Action::none;
     }
-    if (wanted == Action::betDown || wanted == Action::betUp || wanted == Action::insure
-        || wanted == Action::doubleDown || wanted == Action::split) {
+    bool bet = wanted == Action::betDown || wanted == Action::betUp
+            || wanted == Action::betMin || wanted == Action::betMax;
+    if (bet || wanted == Action::insure || wanted == Action::doubleDown || wanted == Action::split) {
         playChip();
     }
 
     // changing the bet clears the table, dealing shows it again
-    if (wanted == Action::betDown || wanted == Action::betUp) {
+    if (bet) {
         betting = true;
     } else if (wanted == Action::deal) {
         betting = false;
