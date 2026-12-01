@@ -1,8 +1,8 @@
 CXX      := g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -Isrc
 
-RAYLIB_CFLAGS := $(shell pkg-config --cflags raylib)
-RAYLIB_LIBS   := $(shell pkg-config --libs raylib)
+RAYLIB_CFLAGS ?= $(shell pkg-config --cflags raylib 2>/dev/null)
+RAYLIB_LIBS   ?= $(shell pkg-config --libs raylib 2>/dev/null)
 
 # game logic, shared by both executables
 CORE := $(wildcard src/*.cpp)

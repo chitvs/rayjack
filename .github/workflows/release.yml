@@ -1,0 +1,118 @@
+name: release
+
+# Push a tag like v0.5.0 to build the game for Linux, Windows and macOS
+# and attach the zips to a GitHub release.
+# Run it by hand (Actions > release > Run workflow) to only build the zips, without a release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RAYLIB_VERSION: '5.5'
+  # -O2 for the release, the Makefile builds without optimizations
+  RELEASE_CXXFLAGS: -std=c++17 -O2 -Wall -Wextra -Isrc
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-22.04   # an older glibc, so the binary runs on more distros
+            shell: bash
+          - name: windows-x86_64
+            os: windows-latest
+            shell: msys2 {0}
+          - name: macos-arm64
+            os: macos-14
+            shell: bash
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the build tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+
+      - name: Install the build tools (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: git make zip mingw-w64-x86_64-gcc
+
+      # raylib is linked statically: the zip works without installing anything
+      - name: Build raylib
+        run: |
+          git clone --depth 1 --branch "$RAYLIB_VERSION" https://github.com/raysan5/raylib build/raylib
+          make -C build/raylib/src PLATFORM=PLATFORM_DESKTOP RAYLIB_LIBTYPE=STATIC
+
+      - name: Build rayjack
+        run: |
+          RAYLIB_CFLAGS="-Ibuild/raylib/src"
+          RAYLIB_A="build/raylib/src/libraylib.a"
+          EXTRA=""
+          case "$RUNNER_OS" in
+            Linux)
+              RAYLIB_LIBS="$RAYLIB_A -lGL -lm -lpthread -ldl -lrt -lX11"
+              EXTRA="-static-libstdc++ -static-libgcc" ;;
+            Windows)
+              # -mwindows: no console window behind the game
+              RAYLIB_LIBS="$RAYLIB_A -lopengl32 -lgdi32 -lwinmm -mwindows"
+              EXTRA="-static" ;;
+            macOS)
+              RAYLIB_LIBS="$RAYLIB_A -framework OpenGL -framework Cocoa -framework IOKit -framework CoreAudio -framework CoreVideo" ;;
+          esac
+          make rayjack rayjack-cli rayjack-test \
+            CXXFLAGS="$RELEASE_CXXFLAGS $EXTRA" \
+            RAYLIB_CFLAGS="$RAYLIB_CFLAGS" RAYLIB_LIBS="$RAYLIB_LIBS"
+          ./rayjack-test
+
+      # the zip: the two programs with assets/ next to them, where the game looks for the font
+      - name: Package
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="$GITHUB_REF_NAME"; else VERSION="dev"; fi
+          DIR="rayjack-$VERSION-${{ matrix.name }}"
+          case "$RUNNER_OS" in Windows) EXE=.exe ;; *) EXE= ;; esac
+          mkdir -p "$DIR/assets"
+          cp "rayjack$EXE" "rayjack-cli$EXE" "$DIR/"
+          cp assets/card.ttf assets/icon.png assets/OFL.txt "$DIR/assets/"
+          cp README.md LICENSE "$DIR/"
+          zip -r "$DIR.zip" "$DIR"
+          if command -v sha256sum >/dev/null; then sha256sum "$DIR.zip" > "$DIR.zip.sha256"
+          else shasum -a 256 "$DIR.zip" > "$DIR.zip.sha256"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: rayjack-*.zip*
+
+  # only for tags: one release with all the zips
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

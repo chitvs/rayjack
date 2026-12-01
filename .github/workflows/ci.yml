@@ -1,0 +1,33 @@
+name: ci
+
+# builds the game and runs the tests on every push and pull request
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # the game logic and the console version: only a C++ compiler is needed
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make rayjack-cli rayjack-test CXXFLAGS="-std=c++17 -Wall -Wextra -Werror -Isrc"
+      - run: ./rayjack-test
+
+  # the full build with raylib, as the Nix package does it (the tests run in it too)
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix build -L
+      - run: nix flake check -L
