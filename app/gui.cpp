@@ -10,9 +10,14 @@
 int main() {
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE); // smoother edges, resizable window
     InitWindow(screenWidth, screenHeight, "Blackjack");
+#if defined(__EMSCRIPTEN__)
+    // in the browser the page sets the pace and the size, and there is nothing to quit
+    SetExitKey(KEY_NULL);
+#else
     SetWindowMinSize(screenWidth / 2, screenHeight / 2);
     SetTargetFPS(60);
     SetExitKey(KEY_Q);
+#endif
     InitAudioDevice();
     initUi();
 

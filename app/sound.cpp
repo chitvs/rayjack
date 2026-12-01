@@ -53,7 +53,7 @@ void initSound() {
     // a card on the felt: a short burst of noise
     float smooth = 0;
     cardSound = makeSound(0.08f, [&smooth](float t) {
-        float noise = static_cast<float>(std::rand()) / RAND_MAX * 2 - 1;
+        float noise = std::rand() / static_cast<float>(RAND_MAX) * 2 - 1;
         smooth = smooth * 0.6f + noise * 0.4f;
         return smooth * std::exp(-t * 70) * 0.9f;
     });
