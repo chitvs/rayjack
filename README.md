@@ -40,11 +40,15 @@ make run-cli   # console
 | S               | stand           |
 | X               | double          |
 | P               | split           |
-| Up, Down        | change the bet  |
+| R               | surrender       |
+| Y, N            | insurance       |
+| Up, Down, wheel | change the bet  |
 | I               | rules and keys  |
 | Q               | quit            |
 
 The buttons work with the mouse too.
+
+Balance and stats are saved in `~/.local/share/rayjack/save.txt`.
 
 ## Credits
 
