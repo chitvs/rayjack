@@ -17,6 +17,7 @@ enum class Action {
     surrender,
     insure,
     noInsure,
+    resetStats,
     betDown,
     betUp
 };
@@ -24,6 +25,9 @@ enum class Action {
 // Call after InitWindow / before CloseWindow
 void initUi();
 void closeUi();
+
+// Seconds between the dealer's cards, chosen in the rules panel
+float getDealerDelay();
 
 // Reads keyboard and mouse for this frame
 Action getAction(const Game& game);

@@ -77,6 +77,9 @@ class Game {
         // brings back a saved game, before the first round
         void restore(int savedBalance, int savedBet, const Stats& savedStats);
 
+        // starts the stats again from now
+        void resetStats();
+
         void setBet(int amount);
         void startRound();
         void hit();

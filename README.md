@@ -49,6 +49,7 @@ make run-cli   # console
 The buttons work with the mouse too.
 
 Balance and stats are saved in `~/.local/share/rayjack/save.txt`.
+In the info panel you can reset the stats and change the dealer speed.
 
 ## Credits
 

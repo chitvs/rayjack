@@ -22,8 +22,7 @@ int main() {
     loadGame(game, path);
     int savedRound = game.getRound();
 
-    // time between dealer cards, in seconds
-    const float dealerDelay = 0.6f;
+    // time since the dealer's last card, in seconds
     float dealerTimer = 0.0f;
 
     // the table is always screenWidth x screenHeight, scaled to fit the window
@@ -61,16 +60,19 @@ int main() {
             game.takeInsurance();
         } else if (action == Action::noInsure) {
             game.declineInsurance();
+        } else if (action == Action::resetStats) {
+            game.resetStats();
+            saveGame(game, path);
         } else if (action == Action::betDown) {
             game.setBet(game.getBet() - minBet);
         } else if (action == Action::betUp) {
             game.setBet(game.getBet() + minBet);
         }
 
-        // dealer draws one card every dealerDelay seconds
+        // dealer draws one card every getDealerDelay() seconds
         if (game.getState() == State::dealerTurn) {
             dealerTimer += GetFrameTime();
-            if (dealerTimer >= dealerDelay) {
+            if (dealerTimer >= getDealerDelay()) {
                 dealerTimer = 0.0f;
                 game.dealerStep();
             }

@@ -27,6 +27,11 @@ void Game::restore(int savedBalance, int savedBet, const Stats& savedStats) {
     setBet(savedBet);
 }
 
+void Game::resetStats() {
+    stats = Stats();
+    stats.best = getBankroll();
+}
+
 int Game::getBankroll() const {
     if (canDeal()) {
         return balance;

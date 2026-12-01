@@ -224,6 +224,11 @@ void testExtras() {
     check(loaded.getBalance() == 1015, "the balance is loaded");
     check(loaded.getStats().blackjacks == 1, "the stats are loaded");
     std::remove(path.c_str());
+
+    // reset stats
+    g6.resetStats();
+    check(g6.getStats().hands == 0 && g6.getStats().blackjacks == 0, "reset clears the stats");
+    check(g6.getStats().best == g6.getBalance(), "after a reset the best is the balance now");
     Game fresh;
     check(!loadGame(fresh, path), "no save file: a new game");
 }

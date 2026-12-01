@@ -440,8 +440,9 @@ struct Button {
     Action action;
 };
 
-const Vector2 infoCenter = {980, 652};
-const float infoRadius = 20;
+// the "i" button on the right of the bar, and the X that closes the rules panel
+const Rectangle infoRect = {960, 632, 40, 40};
+const Rectangle closeRect = {904, 44, 34, 34};
 
 bool isEnabled(const Game& game, Action action) {
     switch (action) {
@@ -455,6 +456,7 @@ bool isEnabled(const Game& game, Action action) {
         case Action::surrender:  return game.canSurrender();
         case Action::insure:     return game.canInsure();
         case Action::noInsure:   return game.getState() == State::insurance;
+        case Action::resetStats: return true;
         case Action::none:       return false;
     }
     return false;
@@ -508,17 +510,30 @@ void drawButton(const Button& b) {
                      b.rect.y + (b.rect.height - size) / 2.0f, size, buttonText);
 }
 
-// the round "i" button
+// the "i" button
 void drawInfoButton() {
-    bool hover = CheckCollisionPointCircle(GetMousePosition(), infoCenter, infoRadius);
-    DrawCircleV(Vector2{infoCenter.x + 2, infoCenter.y + 3}, infoRadius, Fade(BLACK, 0.35f));
-    DrawCircleV(infoCenter, infoRadius, hover ? goldLight : gold);
-    drawTextCentered(uiFont, "i", infoCenter.x, infoCenter.y - 10, 20, buttonText);
+    drawButton(Button{infoRect, "i", Action::none});
 }
 
 // Input
 bool helpOpen = false;
 bool betting = true;    // the table is cleared to place the next bet
+
+// Settings in the rules panel
+int dealerSpeed = 1;    // 0 slow, 1 normal, 2 fast
+const char* speedNames[] = {"SLOW", "NORMAL", "FAST"};
+const float speedDelays[] = {1.5f, 0.7f, 0.3f};
+bool confirmReset = false;
+
+float getDealerDelay() {
+    return speedDelays[dealerSpeed];
+}
+
+Rectangle speedRect(int i) {
+    return Rectangle{262.0f + i * 88, 602, 80, 30};
+}
+
+const Rectangle resetRect = {732, 602, 180, 30};
 
 bool pressed(int key) {
     return IsKeyPressed(key) || IsKeyPressedRepeat(key);
@@ -527,11 +542,35 @@ bool pressed(int key) {
 Action getAction(const Game& game) {
     // rules panel: while it is open the game waits
     bool infoClicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
-                    && CheckCollisionPointCircle(GetMousePosition(), infoCenter, infoRadius);
+                    && CheckCollisionPointRec(GetMousePosition(), infoRect);
     if (IsKeyPressed(KEY_I) || infoClicked) {
         helpOpen = !helpOpen;
+        confirmReset = false;
     }
     if (helpOpen) {
+        // the settings: dealer speed, and reset stats with a second click to confirm
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            Vector2 mouse = GetMousePosition();
+            if (CheckCollisionPointRec(mouse, closeRect)) {
+                helpOpen = false;
+                confirmReset = false;
+                return Action::none;
+            }
+            for (int i = 0; i < 3; i++) {
+                if (CheckCollisionPointRec(mouse, speedRect(i))) {
+                    dealerSpeed = i;
+                    playChip();
+                }
+            }
+            if (CheckCollisionPointRec(mouse, resetRect)) {
+                playChip();
+                if (confirmReset) {
+                    confirmReset = false;
+                    return Action::resetStats;
+                }
+                confirmReset = true;
+            }
+        }
         return Action::none;
     }
 
@@ -692,6 +731,15 @@ void helpRow(const char* name, const char* value, float x, float y) {
     drawText(uiFont, value, x + helpWidth - w, y, 16, goldLight);
 }
 
+// one of a group of choices, the chosen one in gold
+void drawToggle(Rectangle rect, const char* label, bool selected) {
+    bool hover = CheckCollisionPointRec(GetMousePosition(), rect);
+    Color fill = selected ? gold : Fade(gold, hover ? 0.5f : 0.25f);
+    DrawRectangleRounded(rect, 0.3f, 8, fill);
+    drawTextCentered(uiFont, label, rect.x + rect.width / 2, rect.y + (rect.height - 15) / 2, 15,
+                     selected ? buttonText : cream);
+}
+
 // a key in gold and what it does
 void helpKey(const char* key, const char* action, float x, float y) {
     drawText(uiFont, key, x, y, 16, goldLight);
@@ -705,6 +753,7 @@ void drawHelp(const Game& game) {
     DrawRectangleRounded(Rectangle{r.x - 2, r.y - 2, r.width + 4, r.height + 4}, 0.05f, 8, gold);
     DrawRectangleRounded(r, 0.05f, 8, Color{12, 30, 20, 250});
     drawTextCentered(uiFont, "HOW TO PLAY", screenWidth / 2.0f, r.y + 22, 32, goldLight);
+    drawButton(Button{closeRect, "X", Action::none});
 
     float left = r.x + 40;
     float right = r.x + 480;
@@ -769,6 +818,13 @@ void drawHelp(const Game& game) {
     DrawLineEx(Vector2{left, top + 410}, Vector2{right + helpWidth, top + 410}, 1, Fade(gold, 0.6f));
     drawTextCentered(uiFont, "YOUR STATS", screenWidth / 2.0f, top + 428, 20, goldLight);
     drawTextCentered(uiFont, stats, screenWidth / 2.0f, top + 464, 16, cream);
+
+    // settings
+    drawText(uiFont, "DEALER SPEED", left, 609, 16, goldLight);
+    for (int i = 0; i < 3; i++) {
+        drawToggle(speedRect(i), speedNames[i], i == dealerSpeed);
+    }
+    drawButton(Button{resetRect, confirmReset ? "SURE? CLICK AGAIN" : "RESET STATS", Action::resetStats});
 
     drawTextCentered(uiFont, "PRESS I TO CLOSE", screenWidth / 2.0f, r.y + r.height - 40, 16, gold);
 }
