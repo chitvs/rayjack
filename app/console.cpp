@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <iostream>
 #include <string>
 
@@ -42,15 +43,38 @@ int main() {
         cout << endl << "--- Round " << roundNumber << " ---" << endl;
         roundNumber++;
 
+        // bet
+        cout << "Balance: " << game.getBalance() << endl;
+        cout << "Your bet? [enter for " << game.getBet() << "]" << endl;
+        if (!getline(cin, answer) || answer == "exit") {
+            return 0;
+        }
+        if (!answer.empty()) {
+            game.setBet(atoi(answer.c_str()));
+        }
+
         game.startRound();
 
-        // player turn
+        // player turn, one hand at a time
         while (game.getState() == State::playerTurn) {
-            cout << "The house shows: " << game.getDealer().getCards().front().toString() << endl;
-            cout << "Your cards:" << endl;
-            printHand(game.getPlayer());
+            const vector<Hand>& hands = game.getHands();
+            size_t i = game.getCurrent();
 
-            cout << "Hit or stand? [hit/stand]" << endl;
+            cout << "The house shows: " << game.getDealer().getCards().front().toString() << endl;
+            if (hands.size() > 1) {
+                cout << "Hand " << i + 1 << " of " << hands.size() << endl;
+            }
+            cout << "Your cards:" << endl;
+            printHand(hands[i]);
+
+            string options = "hit/stand";
+            if (game.canDouble()) {
+                options += "/double";
+            }
+            if (game.canSplit()) {
+                options += "/split";
+            }
+            cout << "What do you do? [" << options << "]" << endl;
             if (!getline(cin, answer) || answer == "exit") {
                 return 0;
             }
@@ -59,8 +83,12 @@ int main() {
                 game.hit();
             } else if (answer == "stand") {
                 game.stand();
+            } else if (answer == "double" && game.canDouble()) {
+                game.doubleDown();
+            } else if (answer == "split" && game.canSplit()) {
+                game.split();
             } else {
-                cout << "Type hit or stand." << endl;
+                cout << "Type one of: " << options << endl;
             }
         }
 
@@ -72,9 +100,21 @@ int main() {
         // round ends
         cout << "The house has:" << endl;
         printHand(game.getDealer());
-        cout << "Your cards:" << endl;
-        printHand(game.getPlayer());
-        cout << outcomeToString(game.getOutcome()) << endl;
+
+        const vector<Hand>& hands = game.getHands();
+        for (size_t i = 0; i < hands.size(); i++) {
+            cout << (hands.size() > 1 ? "Hand " + to_string(i + 1) + ":" : "Your cards:") << endl;
+            printHand(hands[i]);
+            cout << outcomeToString(game.getOutcomes()[i]) << endl;
+        }
+
+        int net = game.getLastNet();
+        if (net > 0) {
+            cout << "You won " << net << "." << endl;
+        } else if (net < 0) {
+            cout << "You lost " << -net << "." << endl;
+        }
+        cout << "Balance: " << game.getBalance() << endl;
 
         cout << endl << "Press enter for a new round, or type exit." << endl;
         if (!getline(cin, answer)) {

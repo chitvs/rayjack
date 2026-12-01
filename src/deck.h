@@ -16,7 +16,16 @@ class Deck {
             reset();
         }
 
+        // Stacked deck for tests: cards are drawn in the given order
+        explicit Deck(const std::vector<Card>& order)
+            : cards(order.rbegin(), order.rend()), rng(0) {}
+
         void reset();
         void shuffle();
         Card draw();
+
+        // cut card: reshuffle when less than a quarter of the deck is left
+        bool needsShuffle() const {
+            return cards.size() < 13;
+        }
 };

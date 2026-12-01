@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstddef>
+#include <vector>
+
 #include "deck.h"
 #include "hand.h"
 
@@ -11,7 +14,7 @@ enum class State {
     finished
 };
 
-// Round outcome
+// Result of one player hand
 enum class Outcome {
     none,
     playerBlackjack,
@@ -22,39 +25,87 @@ enum class Outcome {
     push
 };
 
+// Money
+const int startBalance = 1000;
+const int minBet = 10;
+
 class Game {
     private:
         Deck deck;
-        Hand player;
         Hand dealer;
+        std::vector<Hand> hands;        // the player's hands, two after a split
+        std::vector<int> stakes;        // the bet on each hand
+        std::vector<Outcome> outcomes;  // the result of each hand
+        std::size_t current;            // the hand being played
         State state;
-        Outcome outcome;
+        int balance;
+        int bet;                        // the bet for the next round
+        int lastNet;                    // money won or lost in the last round
+        int round;                      // how many rounds were dealt
 
+        void nextHand();
+        void playerDone();
+        Outcome resultOf(const Hand& hand, bool natural) const;
         void decideOutcome();
 
     public:
-        // Constructor
-        Game() : state(State::ready), outcome(Outcome::none) {}
+        // Constructors: the second one takes a stacked deck, for tests
+        Game() : Game(Deck()) {}
 
+        explicit Game(Deck d)
+            : deck(d), hands(1), stakes(1, 0), outcomes(1, Outcome::none), current(0),
+              state(State::ready), balance(startBalance), bet(minBet), lastNet(0), round(0) {}
+
+        void setBet(int amount);
         void startRound();
         void hit();
         void stand();
+        void doubleDown();
+        void split();
         void dealerStep();
+
+        bool canDeal() const;
+        bool canDouble() const;
+        bool canSplit() const;
 
         // Getters
         State getState() const {
             return state;
         }
 
-        Outcome getOutcome() const {
-            return outcome;
-        }
-
-        const Hand& getPlayer() const {
-            return player;
-        }
-
         const Hand& getDealer() const {
             return dealer;
+        }
+
+        const std::vector<Hand>& getHands() const {
+            return hands;
+        }
+
+        const std::vector<int>& getStakes() const {
+            return stakes;
+        }
+
+        const std::vector<Outcome>& getOutcomes() const {
+            return outcomes;
+        }
+
+        std::size_t getCurrent() const {
+            return current;
+        }
+
+        int getBalance() const {
+            return balance;
+        }
+
+        int getBet() const {
+            return bet;
+        }
+
+        int getLastNet() const {
+            return lastNet;
+        }
+
+        int getRound() const {
+            return round;
         }
 };
