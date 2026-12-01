@@ -4,7 +4,10 @@
 #include "raylib.h"
 
 #if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
 #include <emscripten/html5.h>
+
+#include "rlgl.h"
 #endif
 
 #include "game.h"
@@ -12,24 +15,44 @@
 #include "ui.h"
 
 #if defined(__EMSCRIPTEN__)
-// A phone screen has 2 or 3 pixels for each pixel of the page: the canvas gets them all,
-// or the table is drawn small and blown up, blurry
-void fitCanvas() {
-    double width = 0;
-    double height = 0;
-    emscripten_get_element_css_size("#canvas", &width, &height);
+// In the browser the game works in page pixels, and finds the page size and the pointer itself:
+// how the Emscripten versions handle them changes too often.
+// A phone has 2 or 3 screen pixels for each page pixel: the canvas gets them all,
+// or the table is drawn small and blown up, blurry.
+void fitCanvas(float& width, float& height) {
+    double w = 0;
+    double h = 0;
+    emscripten_get_element_css_size("#canvas", &w, &h);
     double ratio = emscripten_get_device_pixel_ratio();
-    int w = static_cast<int>(width * ratio);
-    int h = static_cast<int>(height * ratio);
-    if (w > 0 && h > 0 && (w != GetScreenWidth() || h != GetScreenHeight())) {
-        SetWindowSize(w, h);
+    int pixelsW = static_cast<int>(w * ratio);
+    int pixelsH = static_cast<int>(h * ratio);
+
+    // only when it changes: setting the size clears the canvas
+    int canvasW = 0;
+    int canvasH = 0;
+    emscripten_get_canvas_element_size("#canvas", &canvasW, &canvasH);
+    if (canvasW != pixelsW || canvasH != pixelsH) {
+        emscripten_set_canvas_element_size("#canvas", pixelsW, pixelsH);
     }
+
+    // draw on all the pixels, in page pixels
+    rlViewport(0, 0, pixelsW, pixelsH);
+    rlMatrixMode(RL_PROJECTION);
+    rlLoadIdentity();
+    rlOrtho(0, w, h, 0, 0, 1);
+    rlMatrixMode(RL_MODELVIEW);
+
+    // the pointer, tracked by the page (app/web.html)
+    SetMousePosition(EM_ASM_INT({ return rayjackPointer.x; }), EM_ASM_INT({ return rayjackPointer.y; }));
+
+    width = static_cast<float>(w);
+    height = static_cast<float>(h);
 }
 #endif
 
 int main() {
 #if defined(__EMSCRIPTEN__)
-    // in the browser the page sets the size, see fitCanvas()
+    // in the browser the page sets the size: see fitCanvas()
     SetConfigFlags(FLAG_MSAA_4X_HINT);
 #else
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE); // smoother edges, resizable window
@@ -62,14 +85,14 @@ int main() {
 
     // main game loop
     while (!WindowShouldClose()) {
+        float width = static_cast<float>(GetScreenWidth());
+        float height = static_cast<float>(GetScreenHeight());
 #if defined(__EMSCRIPTEN__)
-        fitCanvas();
+        fitCanvas(width, height);
 #endif
-        float scale = std::min(static_cast<float>(GetScreenWidth()) / screenWidth,
-                               static_cast<float>(GetScreenHeight()) / screenHeight);
+        float scale = std::min(width / screenWidth, height / screenHeight);
         camera.zoom = scale;
-        camera.offset = Vector2{(GetScreenWidth() - screenWidth * scale) / 2,
-                                (GetScreenHeight() - screenHeight * scale) / 2};
+        camera.offset = Vector2{(width - screenWidth * scale) / 2, (height - screenHeight * scale) / 2};
 
         // the mouse in table coordinates
         SetMouseOffset(-static_cast<int>(camera.offset.x), -static_cast<int>(camera.offset.y));

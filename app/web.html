@@ -67,6 +67,15 @@
             canvas: document.getElementById("canvas")
         };
 
+        // where the mouse or the finger is, in page pixels: the game reads it every frame
+        var rayjackPointer = { x: -1, y: -1 };
+        function track(event) {
+            rayjackPointer.x = event.clientX;
+            rayjackPointer.y = event.clientY;
+        }
+        Module.canvas.addEventListener("pointermove", track);
+        Module.canvas.addEventListener("pointerdown", track);
+
         // full screen and sideways; the button hides itself while in full screen
         var full = document.getElementById("full");
         full.onclick = function () {
