@@ -218,9 +218,11 @@ void testExtras() {
 
     // save and load
     const std::string path = "rayjack-test-save.txt";
-    saveGame(g6, path);
+    saveGame(g6, 2, path);
     Game loaded;
-    check(loadGame(loaded, path), "the save file is read");
+    int speed = 1;
+    check(loadGame(loaded, speed, path), "the save file is read");
+    check(speed == 2, "the speed is loaded");
     check(loaded.getBalance() == 1015, "the balance is loaded");
     check(loaded.getStats().blackjacks == 1, "the stats are loaded");
     std::remove(path.c_str());
@@ -230,7 +232,7 @@ void testExtras() {
     check(g6.getStats().hands == 0 && g6.getStats().blackjacks == 0, "reset clears the stats");
     check(g6.getStats().best == g6.getBalance(), "after a reset the best is the balance now");
     Game fresh;
-    check(!loadGame(fresh, path), "no save file: a new game");
+    check(!loadGame(fresh, speed, path), "no save file: a new game");
 }
 
 int main() {

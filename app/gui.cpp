@@ -19,7 +19,9 @@ int main() {
     // balance, bet and stats from the last game
     Game game;
     std::string path = savePath();
-    loadGame(game, path);
+    int speed = getSpeed();
+    loadGame(game, speed, path);
+    setSpeed(speed);
     int savedRound = game.getRound();
 
     // time since the dealer's last card, in seconds
@@ -62,7 +64,7 @@ int main() {
             game.declineInsurance();
         } else if (action == Action::resetStats) {
             game.resetStats();
-            saveGame(game, path);
+            saveGame(game, getSpeed(), path);
         } else if (action == Action::betDown) {
             game.setBet(game.getBet() - minBet);
         } else if (action == Action::betUp) {
@@ -82,7 +84,7 @@ int main() {
 
         // save after every round
         if (game.getState() == State::finished && game.getRound() != savedRound) {
-            saveGame(game, path);
+            saveGame(game, getSpeed(), path);
             savedRound = game.getRound();
         }
 
@@ -94,7 +96,7 @@ int main() {
         EndDrawing();
     }
 
-    saveGame(game, path);
+    saveGame(game, getSpeed(), path);
     closeUi();
     CloseAudioDevice();
     CloseWindow();

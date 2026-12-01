@@ -195,6 +195,16 @@ float speed(float normalSeconds) {
     return normalSeconds * speedScale[dealerSpeed];
 }
 
+int getSpeed() {
+    return dealerSpeed;
+}
+
+void setSpeed(int speed) {
+    if (speed >= 0 && speed <= 2) {
+        dealerSpeed = speed;
+    }
+}
+
 // between the dealer's cards
 float getDealerDelay() {
     return speed(0.7f);

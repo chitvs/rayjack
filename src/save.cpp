@@ -17,7 +17,7 @@ std::string savePath() {
     return dir + "/rayjack/save.txt";
 }
 
-bool loadGame(Game& game, const std::string& path) {
+bool loadGame(Game& game, int& speed, const std::string& path) {
     std::ifstream in(path);
     if (!in) {
         return false;
@@ -46,6 +46,8 @@ bool loadGame(Game& game, const std::string& path) {
             stats.blackjacks = value;
         } else if (name == "best") {
             stats.best = value;
+        } else if (name == "speed") {
+            speed = value;
         }
     }
 
@@ -53,7 +55,7 @@ bool loadGame(Game& game, const std::string& path) {
     return true;
 }
 
-void saveGame(const Game& game, const std::string& path) {
+void saveGame(const Game& game, int speed, const std::string& path) {
     std::error_code error;
     std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
 
@@ -66,5 +68,6 @@ void saveGame(const Game& game, const std::string& path) {
         << "lost " << stats.lost << "\n"
         << "pushed " << stats.pushed << "\n"
         << "blackjacks " << stats.blackjacks << "\n"
-        << "best " << stats.best << "\n";
+        << "best " << stats.best << "\n"
+        << "speed " << speed << "\n";
 }

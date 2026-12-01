@@ -29,6 +29,10 @@ void closeUi();
 // Seconds between the dealer's cards, chosen in the rules panel
 float getDealerDelay();
 
+// The speed setting: 0 slow, 1 normal, 2 fast
+int getSpeed();
+void setSpeed(int speed);
+
 // Reads keyboard and mouse for this frame
 Action getAction(const Game& game);
 
