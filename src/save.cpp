@@ -35,6 +35,13 @@ std::string savePath() {
     } else if (home != nullptr && *home != '\0') {
         dir = std::string(home) + "/.local/share";
     }
+#if defined(_WIN32)
+    // on Windows HOME is usually not set: the save goes in %APPDATA%\rayjack
+    const char* appData = std::getenv("APPDATA");
+    if ((data == nullptr || *data == '\0') && appData != nullptr && *appData != '\0') {
+        dir = appData;
+    }
+#endif
     return dir + "/rayjack/save.txt";
 }
 
