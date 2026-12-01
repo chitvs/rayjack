@@ -220,12 +220,19 @@ void Game::split() {
     // split aces get one card each and nothing more
     if (first.getRank() == Rank::Ace) {
         playerDone();
+    } else if (hands[0].value() == 21) {
+        nextHand();
     }
 }
 
 // the current hand is done: move to the next one
 void Game::nextHand() {
     current++;
+
+    // a hand with 21 after a split has nothing left to play
+    while (current < hands.size() && hands[current].value() == 21) {
+        current++;
+    }
     if (current >= hands.size()) {
         playerDone();
     }

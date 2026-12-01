@@ -148,6 +148,21 @@ void testGame() {
     check(g7.getOutcomes()[0] == Outcome::playerWin, "21 after a split is not a blackjack");
     check(g7.getBalance() == 1020, "both split aces win 1 to 1");
 
+    // 21 after a split stands by itself
+    Game g10 = stackedGame({Rank::Ten, Rank::Nine, Rank::Ten, Rank::Seven, Rank::Ace, Rank::Five});
+    g10.startRound();
+    g10.split();
+    check(g10.getCurrent() == 1, "a split hand with 21 is skipped");
+    Game g11 = stackedGame({Rank::Ten, Rank::Nine, Rank::Ten, Rank::Seven, Rank::Ace, Rank::Ace});
+    g11.startRound();
+    g11.split();
+    check(g11.getState() == State::dealerTurn, "two split hands with 21: the dealer plays");
+    Game g12 = stackedGame({Rank::Ten, Rank::Nine, Rank::Ten, Rank::Seven, Rank::Five, Rank::Ace});
+    g12.startRound();
+    g12.split();
+    g12.stand();
+    check(g12.getState() == State::dealerTurn, "the second hand with 21 is skipped too");
+
     // bets stay between the minimum and the balance
     Game g8;
     g8.setBet(55);
@@ -218,11 +233,15 @@ void testExtras() {
 
     // save and load
     const std::string path = "rayjack-test-save.txt";
-    saveGame(g6, 2, path);
+    Settings saved;
+    saved.speed = 2;
+    saved.sound = false;
+    saveGame(g6, saved, path);
     Game loaded;
-    int speed = 1;
-    check(loadGame(loaded, speed, path), "the save file is read");
-    check(speed == 2, "the speed is loaded");
+    Settings settings;
+    check(loadGame(loaded, settings, path), "the save file is read");
+    check(settings.speed == 2, "the speed is loaded");
+    check(!settings.sound, "the sound setting is loaded");
     check(loaded.getBalance() == 1015, "the balance is loaded");
     check(loaded.getStats().blackjacks == 1, "the stats are loaded");
     std::remove(path.c_str());
@@ -232,7 +251,7 @@ void testExtras() {
     check(g6.getStats().hands == 0 && g6.getStats().blackjacks == 0, "reset clears the stats");
     check(g6.getStats().best == g6.getBalance(), "after a reset the best is the balance now");
     Game fresh;
-    check(!loadGame(fresh, speed, path), "no save file: a new game");
+    check(!loadGame(fresh, settings, path), "no save file: a new game");
 }
 
 int main() {
