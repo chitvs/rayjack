@@ -747,7 +747,8 @@ void helpKey(const char* key, const char* action, float x, float y) {
 }
 
 void drawHelp(const Game& game) {
-    DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.6f));
+    // the shadow is bigger than the table, to cover the sides of a wider window too
+    DrawRectangle(-screenWidth, -screenHeight, screenWidth * 3, screenHeight * 3, Fade(BLACK, 0.6f));
 
     Rectangle r = {72, 30, 880, 660};
     DrawRectangleRounded(Rectangle{r.x - 2, r.y - 2, r.width + 4, r.height + 4}, 0.05f, 8, gold);
