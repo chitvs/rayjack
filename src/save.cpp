@@ -3,6 +3,27 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+
+// In the browser files are lost when the page closes: the save goes in localStorage.
+// The text has only letters, digits, spaces and new lines, so it fits in a JavaScript string.
+void webSave(const std::string& text) {
+    std::string escaped;
+    for (char c : text) {
+        escaped += (c == '\n') ? std::string("\\n") : std::string(1, c);
+    }
+    std::string script = "try { localStorage.setItem('rayjack', '" + escaped + "'); } catch (e) {}";
+    emscripten_run_script(script.c_str());
+}
+
+std::string webLoad() {
+    return emscripten_run_script_string(
+        "(function () { try { return localStorage.getItem('rayjack') || ''; } catch (e) { return ''; } })()");
+}
+#endif
 
 std::string savePath() {
     const char* data = std::getenv("XDG_DATA_HOME");
@@ -17,9 +38,39 @@ std::string savePath() {
     return dir + "/rayjack/save.txt";
 }
 
-bool loadGame(Game& game, int& speed, const std::string& path) {
+// the saved text, from the file or from the browser; false if there is none
+bool readSave(const std::string& path, std::string& text) {
+#if defined(__EMSCRIPTEN__)
+    (void)path;
+    text = webLoad();
+    return !text.empty();
+#else
     std::ifstream in(path);
     if (!in) {
+        return false;
+    }
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    text = buffer.str();
+    return true;
+#endif
+}
+
+void writeSave(const std::string& path, const std::string& text) {
+#if defined(__EMSCRIPTEN__)
+    (void)path;
+    webSave(text);
+#else
+    std::error_code error;
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
+    std::ofstream out(path);
+    out << text;
+#endif
+}
+
+bool loadGame(Game& game, int& speed, const std::string& path) {
+    std::string text;
+    if (!readSave(path, text)) {
         return false;
     }
 
@@ -27,6 +78,7 @@ bool loadGame(Game& game, int& speed, const std::string& path) {
     int bet = minBet;
     Stats stats;
 
+    std::istringstream in(text);
     std::string name;
     int value;
     while (in >> name >> value) {
@@ -56,11 +108,8 @@ bool loadGame(Game& game, int& speed, const std::string& path) {
 }
 
 void saveGame(const Game& game, int speed, const std::string& path) {
-    std::error_code error;
-    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
-
-    std::ofstream out(path);
     const Stats& stats = game.getStats();
+    std::ostringstream out;
     out << "balance " << game.getBankroll() << "\n"
         << "bet " << game.getBet() << "\n"
         << "hands " << stats.hands << "\n"
@@ -70,4 +119,5 @@ void saveGame(const Game& game, int speed, const std::string& path) {
         << "blackjacks " << stats.blackjacks << "\n"
         << "best " << stats.best << "\n"
         << "speed " << speed << "\n";
+    writeSave(path, out.str());
 }
