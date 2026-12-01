@@ -2,11 +2,33 @@
 
 # rayjack
 
+[![ci](https://github.com/chitvs/rayjack/actions/workflows/ci.yml/badge.svg)](https://github.com/chitvs/rayjack/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/chitvs/rayjack)](https://github.com/chitvs/rayjack/releases/latest)
+[![license](https://img.shields.io/github/license/chitvs/rayjack)](LICENSE)
+[![play in the browser](https://img.shields.io/badge/play-in%20the%20browser-2e7d32)](https://chitvs.github.io/rayjack/)
+<!-- once rayjack is in nixpkgs:
+[![packaging status](https://repology.org/badge/tiny-repos/rayjack.svg)](https://repology.org/project/rayjack/versions)
+-->
+
 A blackjack game in C++ with an old style casino table drawn with [raylib](https://www.raylib.com/). It also has a console version.
 
 <p align="center"> <img src="docs/screenshot-play.png" width="49%"> <img src="docs/screenshot-blackjack.png" width="49%"> </p>
 
 Play it in the browser, also from a phone: https://chitvs.github.io/rayjack/
+
+## Download
+
+Ready to play zips for Linux, Windows and macOS (Apple Silicon) are on the [releases page](https://github.com/chitvs/rayjack/releases/latest).
+Unzip and run `rayjack` (or `rayjack-cli` for the console version), keeping the `assets` folder next to it.
+
+- Windows: SmartScreen may warn about an unknown app: choose "More info" and "Run anyway".
+- macOS: the app is not signed, so the first time run `xattr -d com.apple.quarantine rayjack` in the unzipped folder.
+
+With Nix you can play without installing anything:
+
+```sh
+nix run github:chitvs/rayjack
+```
 
 ## Build
 
@@ -53,7 +75,8 @@ make run-cli   # console
 
 The buttons work with the mouse too.
 
-Balance and stats are saved in `~/.local/share/rayjack/save.txt`.
+Balance and stats are saved in `~/.local/share/rayjack/save.txt` (`%APPDATA%\rayjack\save.txt` on Windows).
+When the chips run out you get a new bankroll of 1000 right away, and you choose the next bet before the deal.
 In the info panel you can reset the stats and change the dealer speed.
 
 ## Credits
