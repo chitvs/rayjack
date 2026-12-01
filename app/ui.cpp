@@ -988,8 +988,8 @@ void drawTable(const Game& game) {
     if (placing) {
         // the bet waiting for the next round
         drawChipStack(screenWidth / 2.0f, playerY + cardH / 2, game.getBet());
-        drawBanner("PLACE YOUR BET", game.getBalance() < minBet
-                   ? "OUT OF CHIPS: A NEW BANKROLL OF " + std::to_string(startBalance) + " AT THE NEXT DEAL"
+        drawBanner("PLACE YOUR BET", game.wasRefilled()
+                   ? "A NEW BANKROLL OF " + std::to_string(startBalance) + ".  THEN DEAL"
                    : "THEN DEAL.  PRESS I FOR RULES AND KEYS");
     } else if (insurance) {
         std::string cost = std::to_string(stakes[0] / 2);
@@ -1021,8 +1021,8 @@ void drawTable(const Game& game) {
         }
 
         std::string subtext;
-        if (game.getBalance() < minBet) {
-            subtext = "OUT OF CHIPS: DEAL FOR A NEW BANKROLL";
+        if (game.wasRefilled()) {
+            subtext = "OUT OF CHIPS: A NEW BANKROLL OF " + std::to_string(startBalance) + ".  PLACE YOUR BET";
         } else if (game.getInsuranceBet() > 0) {
             subtext = dealer.isBlackjack() ? "INSURANCE PAYS 2 TO 1" : "INSURANCE LOST";
         }

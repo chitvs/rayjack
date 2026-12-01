@@ -56,7 +56,10 @@ class Game {
         int round;                      // how many rounds were dealt
         int insuranceBet;               // 0 if insurance was not taken
         bool surrendered;
+        bool refilled;                  // the last round ended out of chips: a new bankroll was given
         Stats stats;
+
+        void refillIfBroke();
 
         void peek();
         void nextHand();
@@ -72,7 +75,7 @@ class Game {
         explicit Game(Deck d)
             : deck(d), hands(1), stakes(1, 0), outcomes(1, Outcome::none), current(0),
               state(State::ready), balance(startBalance), bet(minBet), lastNet(0), round(0),
-              insuranceBet(0), surrendered(false) {}
+              insuranceBet(0), surrendered(false), refilled(false) {}
 
         // brings back a saved game, before the first round
         void restore(int savedBalance, int savedBet, const Stats& savedStats);
@@ -143,6 +146,10 @@ class Game {
 
         int getInsuranceBet() const {
             return insuranceBet;
+        }
+
+        bool wasRefilled() const {
+            return refilled;
         }
 
         const Stats& getStats() const {

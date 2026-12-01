@@ -177,9 +177,19 @@ void testGame() {
     g9.setBet(1000);
     g9.startRound();
     g9.hit();
-    check(g9.getBalance() == 0, "all in and lost");
+    check(g9.getBalance() == startBalance, "a new bankroll as soon as the chips run out");
+    check(g9.wasRefilled(), "the new bankroll is reported");
+    check(g9.getBet() == minBet, "the bet goes back to the minimum after a new bankroll");
+    check(g9.canDeal(), "the bet can be chosen before the next deal");
+    g9.setBet(200);
     g9.startRound();
-    check(g9.getBalance() == startBalance - minBet, "a new bankroll when out of chips");
+    check(g9.getStakes()[0] == 200, "the chosen bet is played, not the minimum");
+    check(!g9.wasRefilled(), "the new bankroll message goes away at the next deal");
+
+    // an old save with no chips left loads with a new bankroll
+    Game g13;
+    g13.restore(0, 500, Stats());
+    check(g13.getBalance() == startBalance, "a save with no chips gets a new bankroll");
 }
 
 // insurance, surrender, the dealer peek, stats and saving

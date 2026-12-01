@@ -148,6 +148,9 @@ int main() {
         if (game.getInsuranceBet() > 0) {
             cout << (game.getDealer().isBlackjack() ? "The insurance pays 2 to 1." : "The insurance is lost.") << endl;
         }
+        if (game.wasRefilled()) {
+            cout << "Out of chips: a new bankroll of " << startBalance << "." << endl;
+        }
         cout << "Balance: " << game.getBalance() << endl;
         saveGame(game, settings, path);
 

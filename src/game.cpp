@@ -24,7 +24,18 @@ void Game::restore(int savedBalance, int savedBet, const Stats& savedStats) {
     }
     balance = savedBalance;
     stats = savedStats;
+    refillIfBroke();
     setBet(savedBet);
+}
+
+// out of chips: a new bankroll right away, so the next bet can be
+// chosen before the deal instead of playing the minimum
+void Game::refillIfBroke() {
+    if (balance < minBet) {
+        balance = startBalance;
+        bet = minBet;
+        refilled = true;
+    }
 }
 
 void Game::resetStats() {
@@ -59,10 +70,6 @@ void Game::startRound() {
         return;
     }
 
-    // out of chips: start again with a new bankroll
-    if (balance < minBet) {
-        balance = startBalance;
-    }
     setBet(bet);
 
     // reshuffle between rounds, never in the middle of a hand
@@ -78,6 +85,7 @@ void Game::startRound() {
     lastNet = 0;
     insuranceBet = 0;
     surrendered = false;
+    refilled = false;
     round++;
     balance -= bet;
 
@@ -335,6 +343,8 @@ void Game::decideOutcome() {
     balance += paid;
     lastNet = paid - staked;
     stats.best = std::max(stats.best, balance);
+
+    refillIfBroke();
 
     // keep the next bet affordable
     setBet(bet);
