@@ -40,8 +40,8 @@ int main() {
 
     Game game;
     string path = savePath();
-    int speed = 1;  // not used here, kept for the window version
-    loadGame(game, speed, path);
+    Settings settings;  // not used here, kept for the window version
+    loadGame(game, settings, path);
     int roundNumber = 1;
 
     while (answer != "exit") {
@@ -52,7 +52,7 @@ int main() {
         cout << "Balance: " << game.getBalance() << endl;
         cout << "Your bet? [enter for " << game.getBet() << "]" << endl;
         if (!getline(cin, answer) || answer == "exit") {
-            saveGame(game, speed, path);
+            saveGame(game, settings, path);
             return 0;
         }
         if (!answer.empty()) {
@@ -67,7 +67,7 @@ int main() {
             if (game.canInsure()) {
                 cout << "Insurance for " << game.getStakes()[0] / 2 << "? [yes/no]" << endl;
                 if (!getline(cin, answer) || answer == "exit") {
-                    saveGame(game, speed, path);
+                    saveGame(game, settings, path);
                     return 0;
                 }
             } else {
@@ -104,7 +104,7 @@ int main() {
             }
             cout << "What do you do? [" << options << "]" << endl;
             if (!getline(cin, answer) || answer == "exit") {
-                saveGame(game, speed, path);
+                saveGame(game, settings, path);
                 return 0;
             }
 
@@ -149,7 +149,7 @@ int main() {
             cout << (game.getDealer().isBlackjack() ? "The insurance pays 2 to 1." : "The insurance is lost.") << endl;
         }
         cout << "Balance: " << game.getBalance() << endl;
-        saveGame(game, speed, path);
+        saveGame(game, settings, path);
 
         cout << endl << "Press enter for a new round, or type exit." << endl;
         if (!getline(cin, answer)) {

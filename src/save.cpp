@@ -68,7 +68,7 @@ void writeSave(const std::string& path, const std::string& text) {
 #endif
 }
 
-bool loadGame(Game& game, int& speed, const std::string& path) {
+bool loadGame(Game& game, Settings& settings, const std::string& path) {
     std::string text;
     if (!readSave(path, text)) {
         return false;
@@ -99,7 +99,9 @@ bool loadGame(Game& game, int& speed, const std::string& path) {
         } else if (name == "best") {
             stats.best = value;
         } else if (name == "speed") {
-            speed = value;
+            settings.speed = value;
+        } else if (name == "sound") {
+            settings.sound = (value != 0);
         }
     }
 
@@ -107,7 +109,7 @@ bool loadGame(Game& game, int& speed, const std::string& path) {
     return true;
 }
 
-void saveGame(const Game& game, int speed, const std::string& path) {
+void saveGame(const Game& game, const Settings& settings, const std::string& path) {
     const Stats& stats = game.getStats();
     std::ostringstream out;
     out << "balance " << game.getBankroll() << "\n"
@@ -118,6 +120,7 @@ void saveGame(const Game& game, int speed, const std::string& path) {
         << "pushed " << stats.pushed << "\n"
         << "blackjacks " << stats.blackjacks << "\n"
         << "best " << stats.best << "\n"
-        << "speed " << speed << "\n";
+        << "speed " << settings.speed << "\n"
+        << "sound " << settings.sound << "\n";
     writeSave(path, out.str());
 }

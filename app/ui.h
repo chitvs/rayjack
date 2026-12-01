@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game.h"
+#include "save.h"
 
 // Window size
 const int screenWidth = 1024;
@@ -31,9 +32,9 @@ void closeUi();
 // Seconds between the dealer's cards, chosen in the rules panel
 float getDealerDelay();
 
-// The speed setting: 0 slow, 1 normal, 2 fast
-int getSpeed();
-void setSpeed(int speed);
+// Dealer speed and sound, changed in the game and saved with it
+Settings getSettings();
+void setSettings(const Settings& settings);
 
 // Reads keyboard and mouse for this frame
 Action getAction(const Game& game);

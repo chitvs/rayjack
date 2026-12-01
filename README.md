@@ -48,6 +48,7 @@ make run-cli   # console
 | Y, N            | insurance       |
 | Up, Down, wheel | change the bet  |
 | I               | rules and keys  |
+| M               | sound on or off |
 | Q               | quit            |
 
 The buttons work with the mouse too.
