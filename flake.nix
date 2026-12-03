@@ -2,7 +2,7 @@
   description = "A minimal blackjack implementation with raylib";
 
   # packages come from the stable NixOS 26.05 branch
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs = { self, nixpkgs }:
     let
