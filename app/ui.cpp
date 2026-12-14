@@ -740,7 +740,12 @@ std::string outcomeTag(Outcome outcome) {
 // showRules false when a banner covers the middle of the table
 void drawFelt(bool showRules) {
     ClearBackground(feltDark);
+    // raylib 6 takes the center as a Vector2
+#if RAYLIB_VERSION_MAJOR >= 6
+    DrawCircleGradient(Vector2{screenWidth / 2.0f, screenHeight / 2.0f - 40}, 640.0f, feltLight, feltDark);
+#else
     DrawCircleGradient(screenWidth / 2, screenHeight / 2 - 40, 640.0f, feltLight, feltDark);
+#endif
 
     // the gold arc and the rules printed on the table
     Vector2 arcCenter = {screenWidth / 2.0f, -260.0f};
